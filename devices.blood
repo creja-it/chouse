@@ -1,0 +1,166 @@
+/// Finds Logitech HID++ devices and moves reports in and out. Callbacks only queue; `Devices.drain`
+/// hands everything to the caller after each turn of the run loop.
+namespace chouse
+
+priv const FRAME: u64 = 24
+priv const FRAMES: u64 = 128
+priv const HEADER: u64 = 16
+priv const INPUT: u64 = 16 + 24 * 128
+priv const INPUT_BYTES: u64 = 64
+priv const MAX_NEW: u64 = 16
+
+/// At the start of each device's block: then the queued frames (length, 20 bytes), then the buffer
+/// IOKit writes reports into.
+@derive(Copy)
+@repr(C)
+priv struct Inbox { count: u32, gone: u32 }
+
+/// Devices found since the last drain.
+@derive(Copy)
+@repr(C)
+priv struct Found { count: u64, devices: [Obj; 16] }
+
+priv struct Device { dev: Obj, inbox: u64, link: Link }
+
+pub struct Devices { priv found: u64, priv open: Vec<Device> }
+
+/// Receivers speak HID++ on page 0xFF00, a mouse on Bluetooth on 0xFF43.
+priv const MATCHING: str = """
+    <plist version="1.0"><array>
+    <dict><key>VendorID</key><integer>1133</integer><key>ProductID</key><integer>50504</integer>
+    <key>DeviceUsagePage</key><integer>65280</integer></dict>
+    <dict><key>VendorID</key><integer>1133</integer><key>ProductID</key><integer>50475</integer>
+    <key>DeviceUsagePage</key><integer>65280</integer></dict>
+    <dict><key>VendorID</key><integer>1133</integer><key>DeviceUsagePage</key><integer>65347</integer></dict>
+    </array></plist>
+    """
+
+@c_fn("chouse_matched")
+priv fn on_matched(ctx: u64, _result: i32, _sender: u64, dev: Obj) {
+    provide { std.Unsafe, Cf } {
+        let p = std.ffi.MutPtr.from_raw<Found>(ctx)
+        let f = p.read()
+        if f.count < MAX_NEW {
+            f.devices[f.count] = Cf.retain(dev)
+            f.count += 1
+            p.write(f)
+        }
+    }
+}
+
+@c_fn("chouse_report")
+priv fn on_report(ctx: u64, _result: i32, _sender: u64, _kind: u32, id: u32, report: u64, len: i64) {
+    if (id != 0x10 && id != 0x11) || len < 7 || len > 20 { return }
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr.from_raw<Inbox>(ctx)
+        let box = p.read()
+        if box.count.to_u64() < FRAMES {
+            let to = std.ffi.MutPtr.from_raw<u8>(ctx + HEADER + box.count.to_u64() * FRAME)
+            let from = std.ffi.Ptr.from_raw<u8>(report)
+            to.write(len.to_u8())
+            for i in 0..len.to_u64() { to.write_at(i + 1, from.read_at(i)) }
+            box.count += 1
+            p.write(box)
+        }
+    }
+}
+
+@c_fn("chouse_removed")
+priv fn on_removed(ctx: u64, _result: i32, _sender: u64) {
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr.from_raw<Inbox>(ctx)
+        p.write(Inbox { gone: 1, ..p.read() })
+    }
+}
+
+pub fn Devices.open() -> Devices needs { std.Unsafe, Cf, Hid, Callbacks, std.sys.Stdio } {
+    let found = Cf.calloc(1, std.mem.size_of<Found>())
+    let manager = Hid.manager(0, 0)
+    let list = cf_plist(MATCHING)
+    Hid.matching(manager, list)
+    Cf.release(list)
+    Hid.on_match(manager, Callbacks.matched(), found)
+    Hid.schedule(manager, Cf.run_loop(), Cf.default_mode().read())
+    let rc = Hid.open(manager, 0)
+    if rc != 0 { std.sys.Stdio.eprintln("chouse: can't open the HID devices ($rc); check Input Monitoring") }
+    Devices { found, open: [] }
+}
+
+/// Opens what appeared, forgets what left and feeds every queued report to its link.
+pub fn Devices.drain(mut d: Devices, c: Config, now: u64, mut events: Vec<LinkEvent>) needs { std.Unsafe, Cf, Hid, Callbacks } {
+    let fp = std.ffi.MutPtr.from_raw<Found>(d.found)
+    let f = fp.read()
+    if f.count > 0 {
+        fp.write(Found { count: 0, ..f })
+        for i in 0..f.count { d.attach(f.devices[i], c, now) }
+    }
+    let i: u64 = 0
+    while i < d.open.len() {
+        let p = std.ffi.MutPtr.from_raw<Inbox>(d.open[i].inbox)
+        let box = p.read()
+        if box.gone != 0 {
+            let .Some(old) = (try d.open.swap_remove(i)).ok() else { break }
+            Cf.release(old.dev)
+            Cf.free(old.inbox)
+            events.push(.Lost)
+            continue
+        }
+        if box.count > 0 {
+            p.write(Inbox { count: 0, ..box })
+            for k in 0..box.count.to_u64() {
+                let from = std.ffi.Ptr.from_raw<u8>(d.open[i].inbox + HEADER + k * FRAME)
+                let b: [u8; 20] = [0; 20]
+                let len = from.read().to_u64()
+                for j in 0..len { b[j] = from.read_at(j + 1) }
+                d.open[i].link.receive(b[..len], now, mut events)
+            }
+        }
+        d.open[i].link.tick(now, mut events)
+        d.open[i].flush()
+        i += 1
+    }
+}
+
+priv fn Devices.attach(mut d: Devices, dev: Obj, c: Config, now: u64) needs { Cf, Hid, Callbacks } {
+    let product: i64 = 0
+    let _ = with_string("ProductID") { key =>
+        match Hid.property(dev, key) {
+            .Some(n) => Cf.number(n, 4, mut product)
+            .None => 0
+        }
+    }
+    let inbox = Cf.calloc(1, INPUT + INPUT_BYTES)
+    Hid.on_report(dev, inbox + INPUT, INPUT_BYTES.to_i64(), Callbacks.report(), inbox)
+    Hid.on_removal(dev, Callbacks.removed(), inbox)
+    let link = Link.new(product == 0xC548 || product == 0xC52B, c.device())
+    link.start(now)
+    d.open.push(Device { dev, inbox, link })
+}
+
+priv fn Device.flush(mut d: Device) needs { Hid } {
+    if d.link.out.is_empty() { return }
+    // A failed write surfaces as the reply that never comes, which is retried.
+    for b in d.link.out { let _ = Hid.set_report(d.dev, 1, b[0].to_i64(), b) }
+    d.link.out.clear()
+}
+
+pub fn Devices.reconfigure(mut d: Devices, c: Config, now: u64) needs { Hid } {
+    for x in mut d.open {
+        x.link.reconfigure(c.device(), now)
+        x.flush()
+    }
+}
+
+pub fn Devices.deadline(d: Devices) -> Option<u64> {
+    let best: Option<u64> = .None
+    for x in d.open { best = sooner(best, x.link.deadline()) }
+    best
+}
+
+pub fn Devices.count(d: Devices) -> u64 { d.open.len() }
+
+pub fn sooner(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    let .Some(x) = a else { return b }
+    let .Some(y) = b else { return a }
+    .Some(std.num.min(x, y))
+}

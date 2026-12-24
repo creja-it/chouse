@@ -1,0 +1,79 @@
+/// Carries out an `Action`.
+namespace chouse
+
+pub fn perform(a: Action) needs { Cf, Cg, Ui, std.sys.Process, std.sys.Stdio } {
+    match a {
+        .Nothing | .Ring => {}
+        .MissionControl => dock("com.apple.expose.awake")
+        .AppExpose => dock("com.apple.expose.front.awake")
+        .ShowDesktop => dock("com.apple.showdesktop.awake")
+        .Launchpad => launch(["/bin/sh", "-c", "open -a Apps || open -a Launchpad"])
+        .SpaceLeft => system_shortcut(79, KeyCombo { code: 123, flags: 0xA40000 })
+        .SpaceRight => system_shortcut(81, KeyCombo { code: 124, flags: 0xA40000 })
+        .Screenshot => launch(["/usr/sbin/screencapture", "-i", "-c"])
+        .Media(k) => media_key(k)
+        .Click(b) => click(b)
+        .Key(k) => press(k)
+        .App(name) => {
+            // A bundle id has dots and no spaces or slashes.
+            let id = name.contains(".") && !name.contains(" ") && !name.contains("/")
+            launch(["/usr/bin/open", if id { "-b" } else { "-a" }, name.clone()])
+        }
+        .Url(u) => launch(["/usr/bin/open", u.clone()])
+        .Shell(line) => launch(["/bin/sh", "-c", line.clone()])
+    }
+}
+
+priv fn dock(name: str) needs { Cf, Cg } { let _ = with_string(name) { s => Cg.dock(s, 0) } }
+
+priv fn post(e: Obj) needs { Cf, Cg } {
+    Cg.post(0, e)
+    Cf.release(e)
+}
+
+priv fn press(k: KeyCombo) needs { Cf, Cg } {
+    for down in [1u8, 0u8] {
+        let e = Cg.key(0, k.code, down)
+        Cg.set_flags(e, k.flags)
+        post(e)
+    }
+}
+
+/// Presses whatever keys System Settings assigns to shortcut `id`.
+priv fn system_shortcut(id: i32, fallback: KeyCombo) needs { Cf, Cg, std.sys.Stdio } {
+    let ch: u16 = 0
+    let code: u16 = 0
+    let flags: u32 = 0
+    let known = Cg.hot_key(id, mut ch, mut code, mut flags) == 0 && code != 0xFFFF
+    if known && Cg.hot_key_enabled(id) == 0 {
+        std.sys.Stdio.eprintln("chouse: turn on \"Move left/right a space\" in System Settings > Keyboard > Shortcuts")
+    }
+    press(if known { with_arrow_flags(KeyCombo { code, flags: flags.to_u64() }) } else { fallback })
+}
+
+priv fn media_key(k: u64) needs { Cf, Cg, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    for state in [0xAu64, 0xBu64] {
+        let data = ((k << 16) | (state << 8)).to_i64()
+        let e = Ui.other_event(Ui.event(), 14, Point { x: 0.0, y: 0.0 }, state << 8, 0.0, 0, 0, 8, data, -1)
+        Cg.post(0, Ui.cg_event(e))
+    }
+}
+
+priv fn click(button: u64) needs { Cf, Cg } {
+    let here = Cg.event(0)
+    let at = Cg.location(here)
+    Cf.release(here)
+    for kind in [25u32, 26u32] { post(Cg.mouse(0, kind, at, button.to_u32())) }
+}
+
+/// Starts a program and doesn't wait: the shell returns as soon as it's in the background.
+priv fn launch(argv: Vec<str>) needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command("/bin/sh")
+    cmd.args = ["-c", "\"$@\" >/dev/null 2>&1 &", "sh"]
+    for a in argv { cmd.args.push(a.clone()) }
+    try { let _ = std.sys.Process.run(cmd)? } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => std.sys.Stdio.eprintln("chouse: can't run ${argv[0]}")
+    }
+}

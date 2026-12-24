@@ -1,0 +1,143 @@
+/// Turns one held button into a tap, a swipe, a long press or a ring selection.
+/// Pure state machine: the caller supplies the time and performs what `Out` says.
+namespace chouse
+
+@derive(Copy, Eq, Show)
+pub enum Dir { Left, Right, Up, Down }
+
+@derive(Copy, Eq, Show)
+pub enum Hold { Nothing, Action, Ring }
+
+@derive(Copy, Eq, Show)
+pub enum Out {
+    Tap
+    Swipe(Dir)
+    LongPress
+    RingOpen
+    RingSelect(Option<u64>)
+    RingCommit(u64)
+    RingCancel
+}
+
+@derive(Copy, Eq, Show)
+pub struct GestureOptions {
+    pub hold: Hold = Hold.Nothing
+    /// Whether any direction is mapped; otherwise movement never spoils a tap.
+    pub swipes: bool = false
+    pub hold_ms: u64 = 250
+    /// Sensor counts of travel that make a swipe.
+    pub threshold: f64 = 40.0
+    pub slots: u64 = 8
+}
+
+@derive(Copy, Eq, Show)
+priv enum Phase { Idle, Pressed, Spent, Ring }
+
+@derive(Copy)
+pub struct Gesture {
+    priv phase: Phase
+    priv opts: GestureOptions
+    priv x: f64
+    priv y: f64
+    priv ring_at: u64
+    priv selected: Option<u64>
+}
+
+/// Travel at which the ring's virtual pointer stops, so coming back is immediate.
+priv const RING_REACH: f64 = 120.0
+priv const RING_DEAD_ZONE: f64 = 35.0
+
+pub fn Gesture.new() -> Gesture {
+    Gesture { phase: .Idle, opts: GestureOptions {}, x: 0.0, y: 0.0, ring_at: 0, selected: .None }
+}
+
+pub fn Gesture.is_idle(g: Gesture) -> bool { g.phase == Phase.Idle }
+
+pub fn Gesture.down(mut g: Gesture, opts: GestureOptions, now: u64) {
+    if g.phase != Phase.Idle { return }
+    g.phase = .Pressed
+    g.opts = opts
+    g.x = 0.0
+    g.y = 0.0
+    g.selected = .None
+    g.ring_at = now + opts.hold_ms
+}
+
+/// When `tick` must next run, if at all.
+pub fn Gesture.deadline(g: Gesture) -> Option<u64> {
+    if g.phase == Phase.Pressed && g.opts.hold != Hold.Nothing { .Some(g.ring_at) } else { .None }
+}
+
+pub fn Gesture.tick(mut g: Gesture, now: u64) -> Option<Out> {
+    let .Some(at) = g.deadline() else { return .None }
+    if now < at { return .None }
+    g.x = 0.0
+    g.y = 0.0
+    if g.opts.hold == Hold.Ring {
+        g.phase = .Ring
+        return .Some(.RingOpen)
+    }
+    g.phase = .Spent
+    .Some(.LongPress)
+}
+
+pub fn Gesture.move_by(mut g: Gesture, dx: i64, dy: i64) -> Option<Out> {
+    if g.phase == Phase.Pressed && g.opts.swipes {
+        g.x += dx.to_f64()
+        g.y += dy.to_f64()
+        let ax = std.f64.abs(g.x)
+        let ay = std.f64.abs(g.y)
+        let major = std.num.max(ax, ay)
+        let minor = std.num.min(ax, ay)
+        // On a diagonal, wait for a clear direction, but not forever.
+        if major < g.opts.threshold || (major < minor * 1.5 && major < g.opts.threshold * 3.0) { return .None }
+        g.phase = .Spent
+        let dir: Dir = if ax >= ay {
+            if g.x < 0.0 { .Left } else { .Right }
+        } else {
+            if g.y < 0.0 { .Up } else { .Down }
+        }
+        return .Some(.Swipe(dir))
+    }
+    if g.phase != Phase.Ring { return .None }
+    g.x += dx.to_f64()
+    g.y += dy.to_f64()
+    let r = std.f64.hypot(g.x, g.y)
+    if r > RING_REACH {
+        g.x = g.x * RING_REACH / r
+        g.y = g.y * RING_REACH / r
+    }
+    let slot = slot_at(g.x, g.y, g.opts.slots)
+    if slot == g.selected { return .None }
+    g.selected = slot
+    .Some(.RingSelect(slot))
+}
+
+pub fn Gesture.up(mut g: Gesture) -> Option<Out> {
+    let was = g.phase
+    g.phase = .Idle
+    match was {
+        .Pressed => .Some(.Tap)
+        .Ring => match g.selected {
+            .Some(i) => .Some(.RingCommit(i))
+            .None => .Some(.RingCancel)
+        }
+        .Idle | .Spent => .None
+    }
+}
+
+/// The mouse vanished or the configuration changed mid-gesture.
+pub fn Gesture.cancel(mut g: Gesture) -> Option<Out> {
+    let was = g.phase
+    g.phase = .Idle
+    if was == Phase.Ring { .Some(.RingCancel) } else { .None }
+}
+
+/// Slot 0 is at the top, then clockwise; `y` grows downwards.
+pub fn slot_at(x: f64, y: f64, count: u64) -> Option<u64> {
+    if count == 0 || std.f64.hypot(x, y) < RING_DEAD_ZONE { return .None }
+    let turn = std.f64.atan2(x, 0.0 - y) / 6.283185307179586
+    let n = count.to_i64()
+    let i = std.f64.round(turn * count.to_f64()).to_i64()
+    .Some(((i + n) % n).to_u64())
+}

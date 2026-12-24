@@ -1,0 +1,141 @@
+namespace chouse
+
+/// A pretend MX Master 3S in slot 1 of a Bolt receiver.
+priv struct Fake {
+    writes: Vec<Vec<u8>> = []
+    asleep: bool = false
+    has_thumb: bool = true
+}
+
+priv const SETUP: DeviceSetup = DeviceSetup {
+    button_flags: [0x33, 0x22, 0x22, 0x22, 0x22], dpi: .Some(1000), smart_shift: .Some(0),
+}
+priv const CONNECTED: [u8; 7] = [0x10, 1, 0x41, 0x10, 0x00, 0x34, 0xB0]
+priv const GONE: [u8; 7] = [0x10, 1, 0x41, 0x10, 0x40, 0x34, 0xB0]
+
+priv fn feature_index(hi: u8, lo: u8) -> u8 {
+    if hi == 0x1B { return 9 }
+    if hi == 0x1D { return 4 }
+    if hi == 0x22 { return 7 }
+    if hi == 0x21 && lo == 0x11 { return 11 }
+    0
+}
+
+/// Answers everything the link sends until it goes quiet.
+priv fn Fake.serve(mut f: Fake, mut l: Link, now: u64, mut events: Vec<LinkEvent>) {
+    while l.out.len() > 0 {
+        let sent = std.mem.take(mut l.out)
+        for b in sent {
+            f.writes.push(b.clone())
+            if b[0] == 0x10 {
+                if b[3] == 0x02 { l.receive(CONNECTED, now, mut events) }
+                continue
+            }
+            assert b.len() == 20
+            if f.asleep { continue }
+            let r: Vec<u8> = Vec.filled(20, 0)
+            for i in 0..4 { r[i] = b[i] }
+            if b[2] == 0 {
+                r[4] = feature_index(b[4], b[5])
+            } else if b[2] == 9 && !f.has_thumb {
+                r[2] = 0xFF
+                r[3] = b[2]
+                r[4] = b[3]
+            }
+            l.receive(r, now, mut events)
+        }
+    }
+}
+
+priv fn Fake.calls(f: Fake, feature: u8) -> Vec<Vec<u8>> {
+    [w[3..7].to_vec() for w in f.writes if w[0] == 0x11 && w[2] == feature]
+}
+
+priv fn event(feature: u8, number: u8, p: [u8]) -> Vec<u8> {
+    let v: Vec<u8> = [0x11, 1, feature, number << 4]
+    for x in p { v.push(x) }
+    while v.len() < 20 { v.push(0) }
+    v
+}
+
+test "configures the mouse and reports buttons and movement" {
+    let f = Fake {}
+    let l = Link.new(true, SETUP)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    assert ev == [LinkEvent.Ready(1)]
+    let buttons = f.calls(9)
+    assert buttons.len() == 5
+    assert buttons[0] == [0x3B, 0x00, 0xC3, 0x33]
+    assert buttons[4] == [0x3B, 0x00, 0x56, 0x22]
+    assert f.calls(7) == [[0x3B, 0x00, 0x03, 0xE8]]
+    assert f.calls(11) == [[0x2B, 2, 0xFF, 0]]
+    assert l.deadline() == .None
+    ev.clear()
+    l.receive(event(9, 0, [0x00, 0xC3]), 1, mut ev)
+    l.receive(event(9, 1, [0xFF, 0xFE, 0x00, 0x05]), 1, mut ev)
+    l.receive(event(9, 0, []), 1, mut ev)
+    assert ev == [
+        LinkEvent.Button { index: 0, down: true }, LinkEvent.Move { dx: -2, dy: 5 },
+        LinkEvent.Button { index: 0, down: false },
+    ]
+}
+
+test "configures again after the mouse wakes or reconnects" {
+    let f = Fake {}
+    let l = Link.new(true, SETUP)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    l.receive(event(4, 0, [1, 1, 1]), 5, mut ev)
+    f.serve(mut l, 5, mut ev)
+    assert f.calls(9).len() == 10
+    ev.clear()
+    l.receive(GONE, 6, mut ev)
+    assert ev == [LinkEvent.Lost]
+    l.receive(CONNECTED, 7, mut ev)
+    f.serve(mut l, 7, mut ev)
+    assert f.calls(9).len() == 15
+}
+
+test "a silent mouse is retried a few times, then left until it speaks" {
+    let f = Fake { asleep: true }
+    let l = Link.new(true, SETUP)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    let rounds: u64 = 0
+    while l.deadline() is .Some(at) {
+        l.tick(at, mut ev)
+        f.serve(mut l, at, mut ev)
+        rounds += 1
+        assert rounds < 50
+    }
+    assert f.calls(0).len() == 4
+    f.asleep = false
+    l.receive(CONNECTED, 99999, mut ev)
+    f.serve(mut l, 99999, mut ev)
+    assert ev == [LinkEvent.Ready(1)]
+}
+
+test "a device without the thumb button is left alone" {
+    let f = Fake { has_thumb: false }
+    let l = Link.new(true, SETUP)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    assert ev.is_empty() && f.calls(7).is_empty() && f.calls(11).is_empty()
+}
+
+test "garbage reports never trap" (seed: u64, mut random: std.Tape) {
+    let f = Fake {}
+    let l = Link.new(true, SETUP)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    let b: Vec<u8> = []
+    for _ in 0..random.pick(24) { b.push(random.pick(256).to_u8()) }
+    if b.len() > 2 { b[0] = 0x11; b[1] = 1 }
+    l.receive(b, 1, mut ev)
+}

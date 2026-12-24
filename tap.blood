@@ -1,0 +1,137 @@
+/// The event tap that rewrites scroll events. It sees nothing else, and allocates nothing.
+namespace chouse
+
+/// Shared with the callback, which runs on the main run loop: never concurrently with its owner.
+@derive(Copy)
+@repr(C)
+pub struct TapState {
+    pub port: Obj
+    pub trackpad_x: f64
+    pub trackpad_y: f64
+    pub wheel_x: f64
+    pub lines: i64
+    /// The last process whose own `lines` were looked up, and the answer.
+    pub pid: i64
+    pub pid_lines: i64
+    /// The process under the last wheel event.
+    pub seen_pid: i64
+    pub reverse_y: u32
+    pub trackpad_native: u32
+}
+
+priv const SCROLL: u32 = 22
+priv const IS_CONTINUOUS: u32 = 88
+priv const TARGET_PID: u32 = 40
+/// Line, fixed-point and pixel fields of each axis.
+priv const VERTICAL: [u32; 3] = [11, 93, 96]
+priv const HORIZONTAL: [u32; 3] = [12, 94, 97]
+
+priv fn read_axis(e: Obj, f: [u32; 3]) -> Delta needs { Cg } {
+    Delta { line: Cg.get_int(e, f[0]), fixed: Cg.get_double(e, f[1]), point: Cg.get_int(e, f[2]) }
+}
+
+/// The line field goes first: CoreGraphics derives the other two from it.
+priv fn write_axis(e: Obj, f: [u32; 3], d: Delta) needs { Cg } {
+    Cg.set_int(e, f[0], d.line)
+    Cg.set_double(e, f[1], d.fixed)
+    Cg.set_int(e, f[2], d.point)
+}
+
+pub fn rewrite_scroll(e: Obj, mut s: TapState) needs { Cg } {
+    // Trackpads and the Magic Mouse scroll continuously; a notched wheel doesn't.
+    let trackpad = Cg.get_int(e, IS_CONTINUOUS) != 0
+    if trackpad && s.trackpad_native != 0 { return }
+    let y = read_axis(e, VERTICAL)
+    let x = read_axis(e, HORIZONTAL)
+    if trackpad {
+        if !y.is_zero() { write_axis(e, VERTICAL, y.scaled(s.trackpad_y)) }
+        if !x.is_zero() { write_axis(e, HORIZONTAL, x.scaled(s.trackpad_x)) }
+        return
+    }
+    if !y.is_zero() {
+        s.seen_pid = Cg.get_int(e, TARGET_PID)
+        let lines = if s.seen_pid == s.pid { s.pid_lines } else { s.lines }
+        write_axis(e, VERTICAL, y.notch(s.reverse_y != 0, lines))
+    }
+    if !x.is_zero() { write_axis(e, HORIZONTAL, x.scaled(s.wheel_x)) }
+}
+
+@c_fn("chouse_tap")
+priv fn on_tap(_proxy: u64, kind: u32, e: Obj, ctx: u64) -> Obj {
+    provide { std.Unsafe, Cg } {
+        let p = std.ffi.MutPtr.from_raw<TapState>(ctx)
+        let s = p.read()
+        if kind == SCROLL {
+            rewrite_scroll(e, mut s)
+            p.write(s)
+        } else if kind >= 0xFFFFFFFE {
+            // macOS switched the tap off after a stall.
+            Cg.tap_enable(s.port, 1)
+        }
+    }
+    e
+}
+
+pub fn TapState.configure(mut s: TapState, c: Config) {
+    let sign_y: f64 = if c.trackpad.reverse_vertical { -1.0 } else { 1.0 }
+    let sign_x: f64 = if c.trackpad.reverse_horizontal { -1.0 } else { 1.0 }
+    s.trackpad_y = sign_y * c.trackpad.speed
+    s.trackpad_x = sign_x * c.trackpad.speed
+    s.trackpad_native = if s.trackpad_y == 1.0 && s.trackpad_x == 1.0 { 1 } else { 0 }
+    s.wheel_x = if c.mouse.reverse_horizontal { 0.0 - c.mouse.horizontal_speed } else { c.mouse.horizontal_speed }
+    s.reverse_y = if c.mouse.reverse_vertical { 1 } else { 0 }
+    s.lines = c.mouse.lines
+    s.pid = -1
+}
+
+@derive(Copy)
+pub struct Tap { priv state: u64 }
+
+/// `.None` without the Accessibility permission.
+pub fn Tap.open(c: Config) -> Option<Tap> needs { std.Unsafe, Cf, Cg, Callbacks } {
+    let state = Cf.calloc(1, std.mem.size_of<TapState>())
+    let port = Cg.tap_create(1, 0, 0, 1u64 << SCROLL, Callbacks.tap(), state)
+    if port.raw == 0 {
+        Cf.free(state)
+        return .None
+    }
+    let source = Cf.port_source(0, port, 0)
+    Cf.add_source(Cf.run_loop(), source, Cf.default_mode().read())
+    Cf.release(source)
+    let t = Tap { state }
+    t.update { s => s.port = port }
+    t.configure(c)
+    .Some(t)
+}
+
+priv fn Tap.update(t: Tap, f: (mut TapState) -> ()) needs { std.Unsafe } {
+    let p = std.ffi.MutPtr.from_raw<TapState>(t.state)
+    let s = p.read()
+    f(mut s)
+    p.write(s)
+}
+
+pub fn Tap.configure(t: Tap, c: Config) needs { std.Unsafe } { t.update { s => s.configure(c) } }
+
+/// Looks up the app under the wheel when it changed. The first notch over it used the default.
+pub fn Tap.resolve_app(t: Tap, c: Config) needs { std.Unsafe, Cf, Ui } {
+    if c.apps.is_empty() { return }
+    let s = std.ffi.MutPtr.from_raw<TapState>(t.state).read()
+    if s.seen_pid <= 0 || s.seen_pid == s.pid { return }
+    let lines = lines_for(s.seen_pid.to_i32(), c)
+    t.update { u =>
+        u.pid = s.seen_pid
+        u.pid_lines = lines
+    }
+}
+
+priv fn lines_for(pid: i32, c: Config) -> i64 needs { Cf, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let .Some(app) = Ui.app_with_pid(Ui.running_app(), pid) else { return c.mouse.lines }
+    let .Some(id) = Ui.bundle(app) else { return c.mouse.lines }
+    for a in c.apps {
+        if with_string(a.bundle, { s => Cf.equal(s, id) }) != 0 { return a.lines }
+    }
+    c.mouse.lines
+}

@@ -1,0 +1,176 @@
+/// The ring of actions around the pointer. Built when it opens and freed when it closes, so AppKit
+/// stays out of memory until the first use.
+namespace chouse
+
+pub struct RingView {
+    priv panel: Obj
+    priv size: f64
+    priv drop: Obj
+    priv mark: Obj
+    priv stamp: Obj
+    priv rows: Vec<Obj>
+    priv icons: Vec<Obj>
+    priv selected: Option<u64>
+}
+
+/// Radius of the drop behind the chosen icon.
+priv const DROP: f64 = 25.0
+priv const MARGIN: f64 = 18.0
+priv const ICON: f64 = 50.0
+priv const ROW: f64 = 20.0
+
+priv fn rgb(c: Rgb, alpha: f64) -> Obj needs { Ui } { Ui.rgba(Ui.color(), c.r, c.g, c.b, alpha) }
+
+priv fn add_outline(path: Obj, points: Vec<Point>) needs { Cg } {
+    for i in 0..points.len() {
+        let p = points[i]
+        if i == 0 { Cg.path_move(path, 0, p.x, p.y) } else { Cg.path_line(path, 0, p.x, p.y) }
+    }
+    Cg.path_close(path)
+}
+
+/// A layer filled with `color`, in the shape of `points`, whose origin is at `at` in `parent`.
+priv fn shape(parent: Obj, at: Point, points: Vec<Point>, color: Obj) -> Obj needs { Cf, Cg, Ui } {
+    let l = Ui.layer(Ui.shape_layer())
+    Ui.set_scale(l, 2.0)
+    let path = Cg.path()
+    add_outline(path, points)
+    Ui.set_path(l, path)
+    Cf.release(path)
+    Ui.set_fill(l, Ui.cg_color(color))
+    Ui.set_position(l, at)
+    Ui.add_layer(parent, l)
+    l
+}
+
+/// Where a `size` square centred on the pointer goes, kept on its display, in AppKit coordinates.
+priv fn place(size: f64) -> Rect needs { Cf, Cg } {
+    let e = Cg.event(0)
+    let at = Cg.location(e)
+    Cf.release(e)
+    let display = Cg.main_display()
+    let height = Cg.bounds(display).h
+    let count: u32 = 0
+    let _ = Cg.displays_at(at, 1, mut display, mut count)
+    let b = Cg.bounds(display)
+    let x = std.num.clamp(at.x - size / 2.0, b.x, b.x + b.w - size)
+    let y = std.num.clamp(at.y - size / 2.0, b.y, b.y + b.h - size)
+    Rect { x, y: height - y - size, w: size, h: size }
+}
+
+pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let _ = Ui.set_policy(Ui.shared(Ui.application()), 1)
+    let size = (c.ring.radius + DROP + MARGIN) * 2.0
+    // Borderless, non-activating: the app you're using keeps the focus.
+    let panel = Ui.init_panel(Ui.alloc(Ui.panel()), place(size), 128, 2, 0)
+    Ui.released_when_closed(panel, 0)
+    Ui.set_opaque(panel, 0)
+    Ui.set_background(panel, Ui.clear(Ui.color()))
+    Ui.set_shadow(panel, 1)
+    Ui.ignore_mouse(panel, 1)
+    Ui.set_level(panel, 101)
+    Ui.set_behavior(panel, 1 | 16 | 64 | 256)
+
+    let root = Ui.content(panel)
+    let ink = Ui.init_view(Ui.alloc(Ui.view_class()), Rect { x: 0.0, y: 0.0, w: size, h: size })
+    Ui.wants_layer(ink, 1)
+    Ui.add(root, ink)
+    Ui.release(ink)
+    let canvas = Ui.layer(ink)
+    let centre = Point { x: size / 2.0, y: size / 2.0 }
+    let zero = Point { x: 0.0, y: 0.0 }
+    let red = rgb(c.ring.accent, 1.0)
+    let _ = shape(canvas, centre, inked(circle(zero, size / 2.0 - 4.0), 3.0, 5), rgb(c.ring.background, c.ring.opacity))
+    let out = Point { x: 0.0, y: c.ring.radius }
+    let drop = shape(canvas, centre, inked(drop_shape(out, DROP, false), 1.6, 11), red)
+    Ui.set_opacity(drop, 0.0)
+    let mark = shape(canvas, centre, inked(drop_shape(Point { x: 0.0, y: -3.0 }, 9.0, true), 0.8, 2), red)
+    let stamp = shape(canvas, zero, [], red)
+
+    let icons: Vec<Obj> = []
+    let config = Ui.symbol_size(Ui.symbol_config(), 19.0, 0.23)
+    for i in 0..c.slots.len() {
+        let turn = angle(i, c.slots.len())
+        let x = centre.x + c.ring.radius * std.f64.sin(turn) - ICON / 2.0
+        let y = centre.y + c.ring.radius * std.f64.cos(turn) - ICON / 2.0
+        let found: Option<Obj> = with_string(c.slots[i].icon) { name => Ui.symbol(Ui.image(), name, .None) }
+        // A name this macOS doesn't know still leaves something to aim at.
+        let symbol = if found is .Some(s) { s } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }
+        let v = Ui.view_of_image(Ui.image_view(), Ui.configured(symbol, config))
+        Ui.tint(v, rgb(c.ring.icons, 0.82))
+        Ui.set_frame(v, Rect { x, y, w: ICON, h: ICON })
+        Ui.add(root, v)
+        icons.push(v)
+    }
+
+    let rows: Vec<Obj> = []
+    for _ in 0..2 {
+        let row = with_string("") { s => Ui.label(Ui.text_field(), s) }
+        Ui.set_font(row, Ui.mono(Ui.font(), 12.5, 0.4))
+        Ui.text_color(row, rgb(c.ring.background, 1.0))
+        Ui.add(root, row)
+        rows.push(row)
+    }
+    Ui.show(panel)
+    RingView { panel, size, drop, mark, stamp, rows, icons, selected: .None }
+}
+
+/// Clockwise from the top.
+priv fn angle(slot: u64, slots: u64) -> f64 { 6.283185307179586 * slot.to_f64() / slots.to_f64() }
+
+pub fn RingView.select(mut v: RingView, c: Config, slot: Option<u64>) needs { Cf, Cg, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    // Core Animation moves the drop by itself, outside this process.
+    let still = Ui.reduce_motion(Ui.shared_workspace(Ui.workspace())) != 0
+    Ui.set_duration(Ui.transaction(), if still || v.selected is .None { 0.0 } else { 0.11 })
+    if v.selected is .Some(old) { Ui.tint(v.icons[old], rgb(c.ring.icons, 0.82)) }
+    v.selected = slot
+    let rows: Vec<str> = []
+    if slot is .Some(i) {
+        let turn = angle(i, c.slots.len())
+        let cos = std.f64.cos(turn)
+        let sin = std.f64.sin(turn)
+        Ui.set_turn(v.drop, Turn { a: cos, b: -sin, c: sin, d: cos, tx: 0.0, ty: 0.0 })
+        Ui.tint(v.icons[i], rgb(c.ring.background, 1.0))
+        // What fits between the tips of two opposite drops.
+        let room = (c.ring.radius - DROP * DROP_TIP) * 2.0 - 20.0
+        rows = label_rows(c.slots[i].label, std.num.clamp((room / 7.8).to_i64(), 4, 40).to_u64())
+    }
+    let shown: f32 = if slot is .Some(_) { 1.0 } else { 0.0 }
+    Ui.set_opacity(v.drop, shown)
+    Ui.set_opacity(v.mark, 1.0 - shown)
+    v.print(rows)
+}
+
+/// Stamps the label's rows around the centre.
+priv fn RingView.print(v: RingView, rows: Vec<str>) needs { Cf, Cg, Ui } {
+    let path = Cg.path()
+    let top = v.size / 2.0 + ROW * rows.len().to_f64() / 2.0
+    for i in 0..2 {
+        with_string(if i < rows.len() { rows[i].clone() } else { "" }) { s => Ui.set_text(v.rows[i], Ui.upper(s)) }
+        if i < rows.len() {
+            let text = Ui.fitting(v.rows[i])
+            let y = top - ROW * (i + 1).to_f64()
+            let x = (v.size - text.x) / 2.0
+            Ui.set_frame(v.rows[i], Rect { x, y: y + (ROW - text.y) / 2.0, w: text.x, h: text.y })
+            add_outline(path, inked(box_shape(Rect { x: x - 5.0, y: y + 0.5, w: text.x + 10.0, h: ROW - 1.0 }), 1.8, 17 + i))
+        }
+    }
+    Ui.set_path(v.stamp, path)
+    Cf.release(path)
+}
+
+pub fn RingView.close(move v: RingView) needs { std.Unsafe, Cf, Ui } {
+    let RingView { panel, .. } = v
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    Ui.hide(panel, .None)
+    Ui.release(panel)
+    // Nothing runs NSApplication's own loop: take what piled up for it.
+    let app = Ui.shared(Ui.application())
+    let mode = Cf.default_mode().read()
+    while Ui.next_event(app, std.u64.MAX, .None, mode, 1) is .Some(e) { Ui.send_event(app, e) }
+}

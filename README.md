@@ -1,0 +1,116 @@
+<img src="assets/icon.svg" width="120" alt="">
+
+# Chouse
+
+**Mouse Manipulation, written in Blood.**
+
+[![CI](https://github.com/luciococorullo/chouse/actions/workflows/ci.yml/badge.svg)](https://github.com/luciococorullo/chouse/actions/workflows/ci.yml)
+
+<img src="assets/ring.png" width="720" alt="The action ring in red ink on black and in blue ink on paper, with a drop on the chosen icon">
+
+The parts of Logi Options+ worth keeping, for MX Master mice on macOS. One small background
+process, written entirely in [Blood](https://github.com/anomalyco/blood).
+
+- **Buttons and gestures.** Tap, swipe in four directions or hold: the thumb button, the one behind
+  the wheel, middle, back and forward.
+- **Action ring.** Hold a button and a ring of shortcuts opens around the pointer. Move towards one
+  and let go; let go in the middle to cancel.
+- **Separate scrolling.** Direction and speed for the mouse and for the trackpad, with per-app
+  values.
+- **Quiet.** About 3 MB of memory, 14 MB once the ring has been opened. It sleeps
+  until something happens, and never polls. It has no network access: the package doesn't declare it,
+  so the compiler refuses it.
+
+> [!WARNING]
+> Early days, on a pre-alpha language. Developed with an MX Master 3S. It connects over Bluetooth;
+> Logi Bolt and Unifying receivers are implemented but not yet tried.
+
+## Install
+
+You need macOS 15+ on Apple Silicon, the Xcode Command Line Tools and
+[Blood](https://github.com/anomalyco/blood#get-started) 0.0.22.
+
+```sh
+git clone https://github.com/luciococorullo/chouse && cd chouse
+sh scripts/install.sh
+```
+
+Then allow Chouse in System Settings > Privacy & Security > Accessibility. Quit Logi Options+,
+LinearMouse, Mouser and the like first: two programs would fight over the same mouse.
+
+Building from source often? Set `CODESIGN_IDENTITY` to a certificate of yours, or macOS asks for the
+permission again after each rebuild. `sh scripts/uninstall.sh` removes everything but your
+configuration.
+
+## Configure
+
+Edit `~/.config/chouse/config.toml`. It's written, with comments, on first run, and changes apply
+when you save.
+
+```toml
+[scroll.mouse]
+reverse_vertical = true
+lines = 2                # per notch; 0 keeps macOS acceleration
+
+[scroll.mouse.apps]
+"com.apple.Preview" = 6
+
+[scroll.trackpad]
+speed = 1.0
+
+[buttons.thumb]
+tap = "mission_control"
+left = "space_left"
+right = "space_right"
+hold = "ring"
+
+[buttons.back]
+tap = "back"
+up = "key:cmd+t"
+
+[[ring.slot]]            # 2 to 12, clockwise from the top
+label = "Notes"
+icon = "note.text"       # any SF Symbol
+action = "app:Notes"
+```
+
+The ring's look is four values under `[ring]`: `accent`, `background`, `icons` and `opacity`. The
+default is Blood's red ink on black. For blue ink on paper:
+
+```toml
+[ring]
+accent = "#1F4FD1"
+background = "#FFFDF2"
+icons = "#111827"
+```
+
+| Action | |
+|---|---|
+| `mission_control` `app_expose` `show_desktop` `launchpad` `space_left` `space_right` | macOS |
+| `play_pause` `next_track` `previous_track` `mute` `volume_up` `volume_down` | media |
+| `middle_click` `back` `forward` | mouse buttons |
+| `screenshot` | select an area, copy it |
+| `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
+| `none`, `ring` (only for `hold`) | |
+
+`chouse check` validates the file, `ring` previews the ring, `do ACTION` tries an action and
+`doctor` looks for permissions, mice and conflicting programs. The binary is
+`/Applications/Chouse.app/Contents/MacOS/chouse`.
+
+## How it works
+
+Buttons speak HID++ 2.0: Chouse asks the mouse to send its buttons, and the movement while one is
+down, to software, so the pointer stays still during a gesture. An event tap rewrites scroll events.
+C callbacks only queue, and one loop owns all the state.
+
+| File | |
+|---|---|
+| `gesture.blood` `hidpp.blood` `ink.blood` `scroll.blood` `config.blood` `action.blood` | pure logic, tested |
+| `mac.blood` | every macOS binding |
+| `tap.blood` `devices.blood` `ring.blood` `perform.blood` `main.blood` | the program |
+
+Run `blood test`. `blood lint` calls a few functions unused because it doesn't follow C callbacks.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.
+
+[MIT](LICENSE), by [Creja](https://creja.it). Not affiliated with Logitech.

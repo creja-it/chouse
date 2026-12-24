@@ -1,0 +1,198 @@
+/// The macOS calls Chouse makes. No C or Objective-C sources: everything binds from here.
+namespace chouse
+
+/// A CoreFoundation or Objective-C object. Ownership follows Apple's Create/Get naming.
+@derive(Copy, Eq)
+@repr(transparent)
+pub struct Obj { priv raw: u64 }
+
+@derive(Copy)
+@repr(C)
+pub struct Point { pub x: f64, pub y: f64 }
+
+@derive(Copy)
+@repr(C)
+pub struct Rect { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
+
+/// `CGAffineTransform`.
+@derive(Copy)
+@repr(C)
+pub struct Turn { pub a: f64, pub b: f64, pub c: f64, pub d: f64, pub tx: f64, pub ty: f64 }
+
+pub extern service Cf {
+    fn string(alloc: u64, bytes: [u8], encoding: u32, external: u8) -> Obj = "CFStringCreateWithBytes"
+    fn data(alloc: u64, bytes: [u8]) -> Obj = "CFDataCreate"
+    fn plist(alloc: u64, data: Obj, options: u64, format: u64, error: u64) -> Obj = "CFPropertyListCreateWithData"
+    fn retain(o: Obj) -> Obj = "CFRetain"
+    fn release(o: Obj) = "CFRelease"
+    fn equal(a: Obj, b: Obj) -> u8 = "CFEqual"
+    fn number(n: Obj, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue"
+    fn port_source(alloc: u64, port: Obj, order: i64) -> Obj = "CFMachPortCreateRunLoopSource"
+    fn message_port(alloc: u64, name: Obj, callback: u64, context: u64, free_info: u64) -> Option<Obj> = "CFMessagePortCreateLocal"
+    fn run_loop() -> Obj = "CFRunLoopGetMain"
+    fn add_source(rl: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource"
+    fn run(mode: Obj, seconds: f64, return_after_one: u8) -> i32 = "CFRunLoopRunInMode"
+    @c_symbol("kCFRunLoopDefaultMode") fn default_mode() -> std.ffi.Ptr<Obj>
+    fn calloc(n: u64, size: u64) -> u64 = "calloc"
+    fn free(p: u64) = "free"
+}
+
+pub extern service Cg {
+    fn tap_create(place: u32, at: u32, options: u32, mask: u64, cb: std.ffi.CFn<fn(u64, u32, Obj, u64) -> Obj>, ctx: u64) -> Obj = "CGEventTapCreate"
+    fn tap_enable(port: Obj, on: u8) = "CGEventTapEnable"
+    fn get_int(e: Obj, field: u32) -> i64 = "CGEventGetIntegerValueField"
+    fn set_int(e: Obj, field: u32, v: i64) = "CGEventSetIntegerValueField"
+    fn get_double(e: Obj, field: u32) -> f64 = "CGEventGetDoubleValueField"
+    fn set_double(e: Obj, field: u32, v: f64) = "CGEventSetDoubleValueField"
+    fn event(source: u64) -> Obj = "CGEventCreate"
+    fn location(e: Obj) -> Point = "CGEventGetLocation"
+    fn key(source: u64, code: u16, down: u8) -> Obj = "CGEventCreateKeyboardEvent"
+    fn set_flags(e: Obj, flags: u64) = "CGEventSetFlags"
+    fn mouse(source: u64, kind: u32, move at: Point, button: u32) -> Obj = "CGEventCreateMouseEvent"
+    fn scroll(source: u64, units: u32, wheels: u32, y: i32, x: i32, z: i32) -> Obj = "CGEventCreateScrollWheelEvent2"
+    fn post(place: u32, e: Obj) = "CGEventPost"
+    fn main_display() -> u32 = "CGMainDisplayID"
+    fn bounds(display: u32) -> Rect = "CGDisplayBounds"
+    fn displays_at(move at: Point, max: u32, mut display: u32, mut count: u32) -> i32 = "CGGetDisplaysWithPoint"
+    fn hot_key(id: i32, mut ch: u16, mut code: u16, mut flags: u32) -> i32 = "CGSGetSymbolicHotKeyValue"
+    fn hot_key_enabled(id: i32) -> u8 = "CGSIsSymbolicHotKeyEnabled"
+    fn dock(name: Obj, arg: i32) -> i32 = "CoreDockSendNotification"
+    fn path() -> Obj = "CGPathCreateMutable"
+    fn path_move(p: Obj, turn: u64, x: f64, y: f64) = "CGPathMoveToPoint"
+    fn path_line(p: Obj, turn: u64, x: f64, y: f64) = "CGPathAddLineToPoint"
+    fn path_close(p: Obj) = "CGPathCloseSubpath"
+    fn trusted(options: Obj) -> u8 = "AXIsProcessTrustedWithOptions"
+}
+
+pub extern service Hid {
+    fn manager(alloc: u64, options: u32) -> Obj = "IOHIDManagerCreate"
+    fn matching(m: Obj, list: Obj) = "IOHIDManagerSetDeviceMatchingMultiple"
+    fn on_match(m: Obj, cb: std.ffi.CFn<fn(u64, i32, u64, Obj) -> ()>, ctx: u64) = "IOHIDManagerRegisterDeviceMatchingCallback"
+    fn schedule(m: Obj, rl: Obj, mode: Obj) = "IOHIDManagerScheduleWithRunLoop"
+    fn open(m: Obj, options: u32) -> i32 = "IOHIDManagerOpen"
+    fn property(d: Obj, key: Obj) -> Option<Obj> = "IOHIDDeviceGetProperty"
+    fn on_report(d: Obj, buffer: u64, len: i64, cb: std.ffi.CFn<fn(u64, i32, u64, u32, u32, u64, i64) -> ()>, ctx: u64) = "IOHIDDeviceRegisterInputReportCallback"
+    fn on_removal(d: Obj, cb: std.ffi.CFn<fn(u64, i32, u64) -> ()>, ctx: u64) = "IOHIDDeviceRegisterRemovalCallback"
+    fn set_report(d: Obj, kind: u32, id: i64, bytes: [u8]) -> i32 = "IOHIDDeviceSetReport"
+}
+
+pub extern service Fse {
+    fn create(alloc: u64, cb: std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>, ctx: std.ffi.Ptr<FseContext>, paths: Obj, since: u64, latency: f64, flags: u32) -> Obj = "FSEventStreamCreate"
+    fn set_queue(s: Obj, queue: std.ffi.Ptr<u8>) = "FSEventStreamSetDispatchQueue"
+    fn start(s: Obj) -> u8 = "FSEventStreamStart"
+    @c_symbol("_dispatch_main_q") fn main_queue() -> std.ffi.Ptr<u8>
+}
+
+@derive(Copy)
+@repr(C)
+pub struct FseContext { pub version: i64, pub info: u64, pub retain: u64, pub release: u64, pub describe: u64 }
+
+pub extern service Callbacks {
+    @c_symbol("chouse_tap") fn tap() -> std.ffi.CFn<fn(u64, u32, Obj, u64) -> Obj>
+    @c_symbol("chouse_matched") fn matched() -> std.ffi.CFn<fn(u64, i32, u64, Obj) -> ()>
+    @c_symbol("chouse_report") fn report() -> std.ffi.CFn<fn(u64, i32, u64, u32, u32, u64, i64) -> ()>
+    @c_symbol("chouse_removed") fn removed() -> std.ffi.CFn<fn(u64, i32, u64) -> ()>
+    @c_symbol("chouse_file") fn file() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>
+}
+
+pub extern service Ui {
+    fn pool_push() -> u64 = "objc_autoreleasePoolPush"
+    fn pool_pop(token: u64) = "objc_autoreleasePoolPop"
+    @objc_class("NSApplication") fn application() -> Obj
+    @objc_class("NSPanel") fn panel() -> Obj
+    @objc_class("NSView") fn view_class() -> Obj
+    @objc_class("NSImage") fn image() -> Obj
+    @objc_class("NSImageView") fn image_view() -> Obj
+    @objc_class("NSImageSymbolConfiguration") fn symbol_config() -> Obj
+    @objc_class("NSTextField") fn text_field() -> Obj
+    @objc_class("NSColor") fn color() -> Obj
+    @objc_class("NSFont") fn font() -> Obj
+    @objc_class("NSEvent") fn event() -> Obj
+    @objc_class("NSWorkspace") fn workspace() -> Obj
+    @objc_class("CAShapeLayer") fn shape_layer() -> Obj
+    @objc_class("CATransaction") fn transaction() -> Obj
+    @objc_class("NSRunningApplication") fn running_app() -> Obj
+
+    @objc("sharedApplication") fn shared(c: Obj) -> Obj
+    @objc("setActivationPolicy:") fn set_policy(a: Obj, policy: i64) -> u8
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:") fn next_event(a: Obj, mask: u64, until: Option<Obj>, mode: Obj, take: u8) -> Option<Obj>
+    @objc("sendEvent:") fn send_event(a: Obj, e: Obj)
+    @objc("alloc") fn alloc(c: Obj) -> Obj
+    @objc("release") fn release(o: Obj)
+
+    @objc("initWithContentRect:styleMask:backing:defer:") fn init_panel(p: Obj, move r: Rect, style: u64, backing: u64, deferred: u8) -> Obj
+    @objc("setReleasedWhenClosed:") fn released_when_closed(p: Obj, v: u8)
+    @objc("setOpaque:") fn set_opaque(p: Obj, v: u8)
+    @objc("setBackgroundColor:") fn set_background(o: Obj, color: Obj)
+    @objc("setHasShadow:") fn set_shadow(p: Obj, v: u8)
+    @objc("setIgnoresMouseEvents:") fn ignore_mouse(p: Obj, v: u8)
+    @objc("setLevel:") fn set_level(p: Obj, v: i64)
+    @objc("setCollectionBehavior:") fn set_behavior(p: Obj, v: u64)
+    @objc("contentView") fn content(p: Obj) -> Obj
+    @objc("orderFrontRegardless") fn show(p: Obj)
+    @objc("orderOut:") fn hide(p: Obj, sender: Option<Obj>)
+
+    @objc("initWithFrame:") fn init_view(v: Obj, move r: Rect) -> Obj
+    @objc("setWantsLayer:") fn wants_layer(v: Obj, on: u8)
+    @objc("layer") fn layer(v: Obj) -> Obj
+    @objc("addSublayer:") fn add_layer(l: Obj, child: Obj)
+    @objc("setPath:") fn set_path(l: Obj, path: Obj)
+    @objc("setFillColor:") fn set_fill(l: Obj, color: Obj)
+    @objc("setPosition:") fn set_position(l: Obj, move at: Point)
+    @objc("setAffineTransform:") fn set_turn(l: Obj, move t: Turn)
+    @objc("setOpacity:") fn set_opacity(l: Obj, v: f32)
+    @objc("setContentsScale:") fn set_scale(l: Obj, v: f64)
+    @objc("setAnimationDuration:") fn set_duration(c: Obj, seconds: f64)
+    @objc("sharedWorkspace") fn shared_workspace(c: Obj) -> Obj
+    @objc("accessibilityDisplayShouldReduceMotion") fn reduce_motion(w: Obj) -> u8
+    @objc("setFrame:") fn set_frame(v: Obj, move r: Rect)
+    @objc("addSubview:") fn add(v: Obj, child: Obj)
+
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(c: Obj, name: Obj, about: Option<Obj>) -> Option<Obj>
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn known_symbol(c: Obj, name: Obj, about: Option<Obj>) -> Obj
+    @objc("configurationWithPointSize:weight:") fn symbol_size(c: Obj, size: f64, weight: f64) -> Obj
+    @objc("imageWithSymbolConfiguration:") fn configured(i: Obj, config: Obj) -> Obj
+    @objc("imageViewWithImage:") fn view_of_image(c: Obj, i: Obj) -> Obj
+    @objc("setContentTintColor:") fn tint(v: Obj, color: Obj)
+
+    @objc("labelWithString:") fn label(c: Obj, s: Obj) -> Obj
+    @objc("setStringValue:") fn set_text(l: Obj, s: Obj)
+    @objc("setFont:") fn set_font(l: Obj, f: Obj)
+    @objc("setTextColor:") fn text_color(l: Obj, c: Obj)
+    @objc("setAlignment:") fn set_alignment(l: Obj, a: i64)
+    @objc("fittingSize") fn fitting(v: Obj) -> Point
+    @objc("uppercaseString") fn upper(s: Obj) -> Obj
+    @objc("monospacedSystemFontOfSize:weight:") fn mono(c: Obj, size: f64, weight: f64) -> Obj
+
+    @objc("colorWithSRGBRed:green:blue:alpha:") fn rgba(c: Obj, r: f64, g: f64, b: f64, a: f64) -> Obj
+    @objc("clearColor") fn clear(c: Obj) -> Obj
+    @objc("CGColor") fn cg_color(c: Obj) -> Obj
+
+    @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:")
+    fn other_event(c: Obj, kind: u64, move at: Point, flags: u64, time: f64, window: i64, context: u64, subtype: i16, data1: i64, data2: i64) -> Obj
+    @objc("CGEvent") fn cg_event(e: Obj) -> Obj
+
+    @objc("runningApplicationWithProcessIdentifier:") fn app_with_pid(c: Obj, pid: i32) -> Option<Obj>
+    @objc("bundleIdentifier") fn bundle(a: Obj) -> Option<Obj>
+}
+
+pub bundle Mac = { Cf, Cg, Hid, Fse, Callbacks, Ui }
+
+priv const UTF8: u32 = 0x08000100
+
+/// A new `CFString`, which is an `NSString` too. The caller releases it.
+pub fn cf_string(s: str) -> Obj needs { Cf } { Cf.string(0, std.bytes.of_str(s), UTF8, 0) }
+
+/// Runs `f` on a temporary `CFString`.
+@inline
+pub fn with_string<R>(s: str, f: Obj -> R) -> R needs { Cf } {
+    let o = cf_string(s)
+    defer Cf.release(o)
+    f(o)
+}
+
+pub fn cf_plist(xml: str) -> Obj needs { Cf } {
+    let data = Cf.data(0, std.bytes.of_str(xml))
+    defer Cf.release(data)
+    Cf.plist(0, data, 0, 0, 0)
+}

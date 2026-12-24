@@ -1,0 +1,278 @@
+/// Minimal HID++ 2.0 client for Logitech mice with diverted buttons, over a Bolt/Unifying receiver
+/// or directly over Bluetooth. Event driven: nothing is polled while the mouse is idle or absent.
+/// The caller sends `out` to the device and feeds `receive` with what comes back.
+namespace chouse
+
+@derive(Copy, Eq, Show)
+pub enum LinkEvent {
+    Button { index: u64, down: bool }
+    Move { dx: i64, dy: i64 }
+    Ready(u8)
+    Lost
+}
+
+/// Control ids, in the order of `Config.buttons`.
+pub const BUTTON_CIDS: [u16; 5] = [0x00C3, 0x00C4, 0x0052, 0x0053, 0x0056]
+pub const BUTTON_COUNT: u64 = 5
+
+/// `setCidReporting` flags.
+pub const KEEP_NATIVE: u8 = 0x22
+pub const DIVERT: u8 = 0x03
+/// The button goes to software and, while it is down, so does the movement.
+pub const DIVERT_WITH_MOVES: u8 = 0x33
+
+@derive(Copy, Eq, Show)
+pub struct DeviceSetup {
+    pub button_flags: [u8; 5]
+    pub dpi: Option<u64>
+    /// 0 = always ratchet; 1-254 = speed at which the wheel frees itself.
+    pub smart_shift: Option<u64>
+}
+
+@derive(Copy)
+priv struct Mouse {
+    id: u8
+    buttons: u8 = 0
+    wireless: u8 = 0
+    held: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+priv enum Step {
+    FindButtons, Button(u64), FindWireless, FindDpi, SetDpi
+    FindShift, SetShift, FindOldShift, SetOldShift, Done
+}
+
+/// The one request in flight.
+@derive(Copy)
+priv struct Job {
+    id: u8
+    attempt: u64
+    step: Step = Step.FindButtons
+    /// Index of the feature the next `Set…` step talks to.
+    feature: u8 = 0
+    sent_feature: u8 = 0
+    sent_function: u8 = 0
+    expires: u64 = 0
+}
+
+@derive(Copy)
+priv struct Pending { id: u8, attempt: u64, at: u64 }
+
+pub struct Link {
+    pub out: Vec<Vec<u8>>
+    priv receiver: bool
+    priv setup: DeviceSetup
+    priv mice: Vec<Mouse>
+    priv pending: Vec<Pending>
+    priv job: Option<Job>
+}
+
+priv const SOFTWARE_ID: u8 = 0x0B
+priv const DIRECT: u8 = 0xFF
+priv const REPLY_MS: u64 = 1000
+priv const MAX_ATTEMPTS: u64 = 4
+
+pub fn Link.new(receiver: bool, setup: DeviceSetup) -> Link {
+    Link { out: [], receiver, setup, mice: [], pending: [], job: .None }
+}
+
+pub fn Link.start(mut l: Link, now: u64) {
+    if l.receiver {
+        // Ask to be told (0x41) about every connection, then to announce who is already there.
+        l.out.push([0x10, 0xFF, 0x80, 0x00, 0x00, 0x01, 0x00])
+        l.out.push([0x10, 0xFF, 0x80, 0x02, 0x02, 0x00, 0x00])
+    } else {
+        l.schedule(DIRECT, 1, now)
+        l.pump(now)
+    }
+}
+
+pub fn Link.reconfigure(mut l: Link, setup: DeviceSetup, now: u64) {
+    l.setup = setup
+    let ids: Vec<u8> = [m.id for m in l.mice]
+    for id in ids { l.schedule(id, 1, now) }
+    l.pump(now)
+}
+
+pub fn Link.deadline(l: Link) -> Option<u64> {
+    if l.job is .Some(j) { return .Some(j.expires) }
+    let best: Option<u64> = .None
+    for p in l.pending {
+        if best is .Some(b) && b <= p.at { continue }
+        best = .Some(p.at)
+    }
+    best
+}
+
+pub fn Link.tick(mut l: Link, now: u64, mut events: Vec<LinkEvent>) {
+    if l.job is .Some(j) && now >= j.expires { l.answer(.None, false, now, mut events) }
+    l.pump(now)
+}
+
+pub fn Link.receive(mut l: Link, b: [u8], now: u64, mut events: Vec<LinkEvent>) {
+    if b.len() < 7 || (b[0] != 0x10 && b[0] != 0x11) { return }
+    let id = b[1]
+    let sub = b[2]
+    let addr = b[3]
+    if l.receiver && b[0] == 0x10 && sub == 0x41 {
+        if b[4] & 0x40 == 0 { l.schedule(id, 1, now) } else { l.lose(id, mut events) }
+    } else if sub == 0x8F || sub == 0xFF {
+        if l.job is .Some(j) && j.id == id && j.sent_feature == addr && j.sent_function == b[4] {
+            l.answer(.None, true, now, mut events)
+        }
+    } else if addr & 0x0F == SOFTWARE_ID {
+        if l.job is .Some(j) && j.id == id && j.sent_feature == sub && j.sent_function == addr {
+            l.answer(.Some(b[4]), false, now, mut events)
+        }
+    } else if b[0] == 0x11 && b.len() >= 12 && addr & 0x0F == 0 {
+        l.notify(id, sub, addr >> 4, b, now, mut events)
+    }
+    l.pump(now)
+}
+
+priv fn Link.mouse_at(l: Link, id: u8) -> Option<u64> {
+    for i in 0..l.mice.len() {
+        if l.mice[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn be16(b: [u8], at: u64) -> u16 { (b[at].to_u16() << 8) | b[at + 1].to_u16() }
+
+priv fn Link.notify(mut l: Link, id: u8, feature: u8, number: u8, b: [u8], now: u64, mut events: Vec<LinkEvent>) {
+    let .Some(at) = l.mouse_at(id) else { return }
+    let m = l.mice[at]
+    if feature == m.buttons && number == 0 {
+        // The full list of diverted buttons that are down right now.
+        let held: u64 = 0
+        for i in 0..BUTTON_COUNT {
+            for k in 0..4 {
+                if be16(b, 4 + k * 2) == BUTTON_CIDS[i] { held |= 1u64 << i }
+            }
+        }
+        l.mice[at].held = held
+        for i in 0..BUTTON_COUNT {
+            let down = (held >> i) & 1 == 1
+            if down != ((m.held >> i) & 1 == 1) { events.push(.Button { index: i, down }) }
+        }
+    } else if feature == m.buttons && number == 1 {
+        events.push(.Move { dx: be16(b, 4).to_i16().to_i64(), dy: be16(b, 6).to_i16().to_i64() })
+    } else if m.wireless != 0 && feature == m.wireless && number == 0 {
+        // It woke up and forgot its settings.
+        l.schedule(id, 1, now)
+    }
+}
+
+priv fn Link.lose(mut l: Link, id: u8, mut events: Vec<LinkEvent>) {
+    l.pending.retain { p => p.id != id }
+    if l.job is .Some(j) && j.id == id { l.job = .None }
+    if l.mouse_at(id) is .Some(_) {
+        l.mice.retain { m => m.id != id }
+        events.push(.Lost)
+    }
+}
+
+/// Starts over with device `id`; whatever was under way for it is dropped.
+priv fn Link.schedule(mut l: Link, id: u8, attempt: u64, at: u64) {
+    if l.job is .Some(j) && j.id == id { l.job = .None }
+    l.pending.retain { p => p.id != id }
+    l.pending.push(Pending { id, attempt, at })
+}
+
+priv fn Link.pump(mut l: Link, now: u64) {
+    if l.job is .Some(_) { return }
+    for i in 0..l.pending.len() {
+        let p = l.pending[i]
+        if p.at <= now {
+            l.pending.retain { q => q.id != p.id }
+            l.send(Job { id: p.id, attempt: p.attempt }, now)
+            return
+        }
+    }
+}
+
+priv fn Link.send(mut l: Link, job: Job, now: u64) {
+    let shift: u8 = match l.setup.smart_shift {
+        .Some(s) => if s == 0 { 0xFF } else { s.to_u8() }
+        .None => 0
+    }
+    let dpi = l.setup.dpi ?? 0
+    let feature: u8 = job.feature
+    let function: u8 = 0
+    let p: [u8; 4] = [0, 0, 0, 0]
+    match job.step {
+        .FindButtons => { feature = 0; p = [0x1B, 0x04, 0, 0] }
+        .Button(i) => {
+            function = 3
+            p = [(BUTTON_CIDS[i] >> 8).to_u8(), BUTTON_CIDS[i].to_u8(), l.setup.button_flags[i], 0]
+        }
+        .FindWireless => { feature = 0; p = [0x1D, 0x4B, 0, 0] }
+        .FindDpi => { feature = 0; p = [0x22, 0x01, 0, 0] }
+        .SetDpi => { function = 3; p = [0, (dpi >> 8).to_u8(), dpi.to_u8(), 0] }
+        .FindShift => { feature = 0; p = [0x21, 0x11, 0, 0] }
+        .SetShift => { function = 2; p = [2, shift, 0, 0] }
+        .FindOldShift => { feature = 0; p = [0x21, 0x10, 0, 0] }
+        .SetOldShift => { function = 1; p = [2, shift, 0, 0] }
+        .Done => return
+    }
+    let call = (function << 4) | SOFTWARE_ID
+    let frame: Vec<u8> = [0x11, job.id, feature, call, p[0], p[1], p[2], p[3]]
+    while frame.len() < 20 { frame.push(0) }
+    l.out.push(move frame)
+    l.job = .Some(Job { sent_feature: feature, sent_function: call, expires: now + REPLY_MS, ..job })
+}
+
+/// The reply to the job's request: its first byte, or `.None` when refused or timed out.
+priv fn Link.answer(mut l: Link, reply: Option<u8>, refused: bool, now: u64, mut events: Vec<LinkEvent>) {
+    let .Some(j) = l.job else { return }
+    l.job = .None
+    if reply is .None && !refused {
+        if j.attempt < MAX_ATTEMPTS { l.schedule(j.id, j.attempt + 1, now + j.attempt * 2000) }
+        return
+    }
+    let index = reply ?? 0
+    let next: Step = Step.Done
+    let feature = j.feature
+    match j.step {
+        .FindButtons => {
+            if index == 0 { return }
+            feature = index
+            next = .Button(0)
+        }
+        .Button(i) => {
+            if i == 0 {
+                // No thumb button: a keyboard or another mouse. Leave it alone.
+                if refused { return }
+                if l.mouse_at(j.id) is .Some(at) {
+                    if l.mice[at].held != 0 { events.push(.Lost) }
+                    l.mice[at] = Mouse { id: j.id, buttons: j.feature }
+                } else {
+                    l.mice.push(Mouse { id: j.id, buttons: j.feature })
+                }
+            }
+            next = if i + 1 < BUTTON_COUNT { .Button(i + 1) } else { .FindWireless }
+        }
+        .FindWireless => {
+            if l.mouse_at(j.id) is .Some(at) { l.mice[at].wireless = index }
+            next = if l.setup.dpi is .Some(_) { .FindDpi } else { after_dpi(l.setup) }
+        }
+        .FindDpi => {
+            feature = index
+            next = if index != 0 { .SetDpi } else { after_dpi(l.setup) }
+        }
+        .SetDpi => next = after_dpi(l.setup)
+        .FindShift => {
+            feature = index
+            next = if index != 0 { .SetShift } else { .FindOldShift }
+        }
+        .FindOldShift => {
+            feature = index
+            next = if index != 0 { .SetOldShift } else { .Done }
+        }
+        .SetShift | .SetOldShift | .Done => {}
+    }
+    if next == Step.Done { events.push(.Ready(j.id)) } else { l.send(Job { step: next, feature, ..j }, now) }
+}
+
+priv fn after_dpi(s: DeviceSetup) -> Step { if s.smart_shift is .Some(_) { .FindShift } else { .Done } }

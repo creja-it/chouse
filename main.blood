@@ -1,0 +1,256 @@
+/// Chouse: the parts of Logi Options+ worth keeping, in one small background process.
+namespace chouse
+
+pub const VERSION: str = "0.1.0"
+
+priv const USAGE: str = """
+    usage: chouse [command]
+
+      (none)       run the agent
+      check        validate the configuration
+      doctor       show permissions, devices and conflicting programs
+      ring         show the ring for a few seconds
+      do ACTION    perform one action, e.g. chouse do key:cmd+c
+      config       print the default configuration
+      version
+
+    """
+
+/// Everything the program may touch besides `Mac`. There is no network here, and the package's `caps`
+/// make the compiler refuse one.
+priv bundle System = { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Clock.Live }
+
+priv struct Agent {
+    config: Config
+    gesture: Gesture
+    /// The button the gesture belongs to.
+    button: u64
+}
+
+priv fn now_ms() -> u64 { std.perf.now_ns() / 1000000 }
+
+priv fn say(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("chouse: $s") }
+
+priv fn config_path() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.config"
+    "$base/chouse/config.toml"
+}
+
+/// The configuration text, writing the default file first if there is none.
+priv fn load_text(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(path)? {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+        std.sys.write_text(path, DEFAULT_CONFIG)?
+    }
+    std.sys.Fs.read_text(path)?
+}
+
+/// `.None` after explaining why.
+priv fn load(path: str) -> Option<Config> needs { std.sys.Fs, std.sys.Stdio } {
+    try { .Some(parse_config(load_text(path)?)?) } catch {
+        ConfigError { msg } => { say("$path: $msg"); .None }
+        std.sys.IoError { .. } | std.Malformed { .. } => { say("can't read $path"); .None }
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { System, std.Unsafe, Mac } {
+        let args = std.os.args()
+        let command = if args.len() > 0 { args[0].clone() } else { "" }
+        match command {
+            "" => run()
+            "check" => if load(config_path()) is .Some(_) { say("${config_path()} is valid"); 0 } else { 1 }
+            "doctor" => doctor()
+            "ring" => preview_ring()
+            "do" => {
+                let a: Option<Action> = if args.len() > 1 { parse_action(args[1]) } else { .None }
+                if a is .Some(x) {
+                    perform(x)
+                    // Events posted by a process that exits at once can be lost.
+                    let _ = Cf.run(Cf.default_mode().read(), 0.3, 0)
+                    0
+                } else { say("unknown action"); 2 }
+            }
+            "config" => { std.sys.Stdio.write_out(DEFAULT_CONFIG)?; 0 }
+            "version" | "--version" => { std.sys.Stdio.write_out("chouse $VERSION\n")?; 0 }
+            _ => { std.sys.Stdio.eprintln(USAGE); 2 }
+        }
+    }
+}
+
+priv fn trusted(prompt: bool) -> bool needs { Cf, Cg } {
+    let value = if prompt { "true" } else { "false" }
+    let options = cf_plist("<plist version=\"1.0\"><dict><key>AXTrustedCheckOptionPrompt</key><$value/></dict></plist>")
+    defer Cf.release(options)
+    Cg.trusted(options) != 0
+}
+
+@c_fn("chouse_file")
+priv fn on_file(_stream: u64, changed: u64, _count: u64, _paths: u64, _flags: u64, _ids: u64) {
+    provide { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(changed).write(1) }
+}
+
+/// Sets the returned flag whenever something changes next to `path`.
+priv fn watch_config(path: str) -> std.ffi.MutPtr<u64> needs { std.Unsafe, std.sys.Fs, Cf, Fse, Callbacks } {
+    let flag = Cf.calloc(1, 8)
+    let context = Cf.calloc(1, std.mem.size_of<FseContext>())
+    std.ffi.MutPtr.from_raw<FseContext>(context).write(FseContext { version: 0, info: flag, retain: 0, release: 0, describe: 0 })
+    // Follows a symlink into a dotfiles folder.
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    let dir = std.path.parent(real) ?? "/"
+    let paths = cf_plist("<plist version=\"1.0\"><array><string>${xml(dir)}</string></array></plist>")
+    let stream = Fse.create(0, Callbacks.file(), std.ffi.Ptr.from_raw<FseContext>(context), paths, std.u64.MAX, 0.2, 0)
+    Cf.release(paths)
+    Fse.set_queue(stream, Fse.main_queue())
+    let _ = Fse.start(stream)
+    std.ffi.MutPtr.from_raw<u64>(flag)
+}
+
+priv fn xml(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;") }
+
+/// Tries the tap itself: once refused, a process keeps being told it isn't trusted.
+priv fn wait_for_tap(config: Config) -> Tap needs { System, std.Unsafe, Mac } {
+    if !trusted(true) { say("waiting for System Settings > Privacy & Security > Accessibility") }
+    loop {
+        if Tap.open(config) is .Some(tap) { break tap }
+        std.sys.Clock.sleep(std.time.millis(2000))
+    }
+}
+
+/// Two copies would both rewrite every scroll. The system frees the name when the process ends.
+priv fn only_copy() -> bool needs { Cf } {
+    with_string("it.creja.chouse.agent") { name => Cf.message_port(0, name, 0, 0, 0) } is .Some(_)
+}
+
+priv fn run() -> u8 needs { System, std.Unsafe, Mac } {
+    if !only_copy() {
+        say("already running")
+        return 0
+    }
+    let path = config_path()
+    let config = match load(path) {
+        .Some(c) => c
+        .None => {
+            say("using the defaults until it's fixed")
+            try { parse_config(DEFAULT_CONFIG)? } catch { ConfigError { .. } => return 1 }
+        }
+    }
+    let mode = Cf.default_mode().read()
+    let tap = wait_for_tap(config)
+    let devices = Devices.open()
+    let changed = watch_config(path)
+    let agent = Agent { config, gesture: Gesture.new(), button: 0 }
+    let ring: Vec<RingView> = []
+    let events: Vec<LinkEvent> = []
+    say("$VERSION running")
+    loop {
+        // The process sleeps here until a scroll, a report, a saved file or a deadline.
+        let now = now_ms()
+        let wait: f64 = match sooner(agent.gesture.deadline(), devices.deadline()) {
+            .Some(at) => if at > now { (at - now).to_f64() / 1000.0 } else { 0.0 }
+            .None => 1.0e9
+        }
+        // 1: no event source is left to wait for.
+        if Cf.run(mode, wait, 1) == 1 { break }
+        now = now_ms()
+        tap.resolve_app(agent.config)
+        devices.drain(agent.config, now, mut events)
+        for e in events { agent.handle(e, now, mut ring) }
+        events.clear()
+        if agent.gesture.tick(now) is .Some(out) { agent.react(out, mut ring) }
+        if changed.read() != 0 {
+            changed.write(0)
+            if load(path) is .Some(fresh) && fresh != agent.config {
+                if agent.gesture.cancel() is .Some(out) { agent.react(out, mut ring) }
+                agent.config = move fresh
+                tap.configure(agent.config)
+                devices.reconfigure(agent.config, now)
+                say("configuration reloaded")
+            }
+        }
+    }
+    1
+}
+
+priv fn Agent.handle(mut a: Agent, e: LinkEvent, now: u64, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
+    let out: Option<Out> = match e {
+        .Button { index, down } => {
+            if down && a.gesture.is_idle() {
+                a.button = index
+                a.gesture.down(a.config.gesture(index), now)
+                .None
+            } else if !down && index == a.button {
+                a.gesture.up()
+            } else {
+                .None
+            }
+        }
+        .Move { dx, dy } => a.gesture.move_by(dx, dy)
+        .Lost => a.gesture.cancel()
+        .Ready(id) => { say("mouse $id ready"); .None }
+    }
+    if out is .Some(o) { a.react(o, mut ring) }
+}
+
+priv fn Agent.react(a: Agent, out: Out, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
+    let b: Button = if a.config.buttons[a.button] is .Some(x) { x.clone() } else { Button {} }
+    match out {
+        .Tap => perform(b.tap)
+        .Swipe(d) => match d {
+            .Left => perform(b.left)
+            .Right => perform(b.right)
+            .Up => perform(b.up)
+            .Down => perform(b.down)
+        }
+        .LongPress => perform(b.hold)
+        .RingOpen => ring.push(RingView.open(a.config))
+        .RingSelect(slot) => if ring.len() > 0 { ring[0].select(a.config, slot) }
+        .RingCancel => close_ring(mut ring)
+        .RingCommit(i) => {
+            close_ring(mut ring)
+            perform(a.config.slots[i].action)
+        }
+    }
+}
+
+priv fn close_ring(mut ring: Vec<RingView>) needs { std.Unsafe, Cf, Ui } {
+    while (try ring.pop()).ok() is .Some(v) { RingView.close(move v) }
+}
+
+priv fn preview_ring() -> u8 needs { System, std.Unsafe, Mac } {
+    let .Some(c) = load(config_path()) else { return 1 }
+    let v = RingView.open(c)
+    let mode = Cf.default_mode().read()
+    for i in 0..c.slots.len() {
+        v.select(c, .Some(i))
+        let _ = Cf.run(mode, 0.5, 0)
+    }
+    v.close()
+    0
+}
+
+priv fn doctor() -> u8 needs { System, std.Unsafe, Mac } {
+    let ok = trusted(false)
+    say("accessibility: ${if ok { "granted" } else { "missing" }}")
+    say("configuration: ${if load(config_path()) is .Some(_) { "valid" } else { "broken" }}")
+    for name in ["Mouser", "LinearMouse", "logioptionsplus_agent", "BetterMouse", "Mos"] {
+        let cmd = std.sys.command("/usr/bin/pgrep")
+        cmd.args = ["-x", name.clone()]
+        let running = try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
+        if running { say("conflict: $name is running; quit it, or both will act on the mouse") }
+    }
+    let .Some(c) = load(config_path()) else { return 1 }
+    let devices = Devices.open()
+    let events: Vec<LinkEvent> = []
+    let ready = false
+    let end = now_ms() + 3000
+    while now_ms() < end && !ready {
+        let _ = Cf.run(Cf.default_mode().read(), 0.1, 1)
+        devices.drain(c, now_ms(), mut events)
+        for e in events { if e is .Ready(_) { ready = true } }
+        events.clear()
+    }
+    say("receivers or Bluetooth mice: ${devices.count()}")
+    say("mouse: ${if ready { "ready" } else { "not found" }}")
+    if ok && ready { 0 } else { 1 }
+}

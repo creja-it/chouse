@@ -1,0 +1,70 @@
+namespace chouse
+
+priv const RING: GestureOptions = GestureOptions { hold: Hold.Ring, swipes: true }
+
+test "a jittery press is a tap" {
+    let g = Gesture.new()
+    g.down(RING, 0)
+    assert g.move_by(5, -6) == .None
+    assert g.up() == .Some(Out.Tap)
+    assert g.tick(9999) == .None
+}
+
+test "a swipe fires once and never opens the ring" {
+    let g = Gesture.new()
+    g.down(RING, 0)
+    assert g.move_by(-30, 4) == .None
+    assert g.move_by(-30, 2) == .Some(Out.Swipe(Dir.Left))
+    assert g.move_by(-200, 0) == .None
+    assert g.tick(9999) == .None
+    assert g.up() == .None
+}
+
+test "a clean diagonal waits, then picks the major axis" {
+    let g = Gesture.new()
+    g.down(RING, 0)
+    assert g.move_by(50, 48) == .None
+    assert g.move_by(75, 70) == .Some(Out.Swipe(Dir.Right))
+}
+
+test "holding opens the ring, moving selects, releasing commits" {
+    let g = Gesture.new()
+    g.down(RING, 100)
+    assert g.deadline() == .Some(350)
+    assert g.tick(349) == .None
+    assert g.tick(350) == .Some(Out.RingOpen)
+    assert g.move_by(500, 0) == .Some(Out.RingSelect(.Some(2)))
+    assert g.move_by(-120, -120) == .Some(Out.RingSelect(.Some(0)))
+    assert g.up() == .Some(Out.RingCommit(0))
+}
+
+test "releasing the ring in the middle, or losing the mouse, cancels it" {
+    let g = Gesture.new()
+    g.down(RING, 0)
+    let _ = g.tick(250)
+    assert g.up() == .Some(Out.RingCancel)
+    g.down(RING, 0)
+    let _ = g.tick(250)
+    assert g.cancel() == .Some(Out.RingCancel)
+    assert g.is_idle()
+}
+
+test "without swipes a long drag is still a tap, and a long press can act" {
+    let g = Gesture.new()
+    g.down(GestureOptions {}, 0)
+    assert g.deadline() == .None
+    assert g.move_by(900, 0) == .None
+    assert g.up() == .Some(Out.Tap)
+    g.down(GestureOptions { hold: Hold.Action }, 0)
+    assert g.tick(250) == .Some(Out.LongPress)
+    assert g.up() == .None
+}
+
+test "slots go clockwise from the top" {
+    assert slot_at(0.0, -100.0, 8) == .Some(0)
+    assert slot_at(100.0, 0.0, 8) == .Some(2)
+    assert slot_at(0.0, 100.0, 8) == .Some(4)
+    assert slot_at(-100.0, 0.0, 8) == .Some(6)
+    assert slot_at(-60.0, -100.0, 8) == .Some(7)
+    assert slot_at(3.0, 3.0, 8) == .None
+}

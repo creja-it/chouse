@@ -1,0 +1,26 @@
+/// Scroll arithmetic, away from CoreGraphics so it can be tested.
+namespace chouse
+
+/// One axis of a scroll event, in the three units macOS stores.
+@derive(Copy, Eq, Show)
+pub struct Delta { pub line: i64, pub fixed: f64, pub point: i64 }
+
+pub fn Delta.is_zero(d: Delta) -> bool { d.line == 0 && d.fixed == 0.0 && d.point == 0 }
+
+pub fn Delta.scaled(d: Delta, k: f64) -> Delta {
+    Delta {
+        line: std.f64.round(d.line.to_f64() * k).to_i64(),
+        fixed: d.fixed * k,
+        point: std.f64.round(d.point.to_f64() * k).to_i64(),
+    }
+}
+
+/// A wheel notch: a constant number of lines, however hard macOS accelerated it.
+pub fn Delta.notch(d: Delta, reverse: bool, lines: i64) -> Delta {
+    let dir: f64 = if reverse { -1.0 } else { 1.0 }
+    if lines == 0 { return d.scaled(dir) }
+    let negative = if d.line != 0 { d.line < 0 } else if d.fixed != 0.0 { d.fixed < 0.0 } else { d.point < 0 }
+    let one: f64 = if negative { 0.0 - dir } else { dir }
+    let n = one * lines.to_f64()
+    Delta { line: n.to_i64(), fixed: n, point: n.to_i64() * 10 }
+}

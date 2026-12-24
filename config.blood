@@ -1,0 +1,280 @@
+/// The TOML configuration, validated whole: an unknown key or a bad value is an error, never ignored.
+namespace chouse
+
+@derive(Eq, Show)
+pub struct ConfigError { pub msg: str }
+
+@derive(Copy, Eq, Show)
+pub struct MouseScroll {
+    pub reverse_vertical: bool = true
+    pub reverse_horizontal: bool = true
+    /// Per notch; 0 keeps macOS acceleration.
+    pub lines: i64 = 2
+    pub horizontal_speed: f64 = 3.0
+}
+
+@derive(Copy, Eq, Show)
+pub struct TrackpadScroll {
+    pub reverse_vertical: bool = false
+    pub reverse_horizontal: bool = false
+    pub speed: f64 = 1.0
+}
+
+@derive(Eq, Show)
+pub struct AppLines { pub bundle: str, pub lines: i64 }
+
+@derive(Eq, Show)
+pub struct Button {
+    pub tap: Action = Action.Nothing
+    pub left: Action = Action.Nothing
+    pub right: Action = Action.Nothing
+    pub up: Action = Action.Nothing
+    pub down: Action = Action.Nothing
+    pub hold: Action = Action.Nothing
+}
+
+@derive(Copy, Eq, Show)
+pub struct Rgb { pub r: f64, pub g: f64, pub b: f64 }
+
+@derive(Eq, Show)
+pub struct Slot { pub label: str, pub icon: str, pub action: Action }
+
+@derive(Copy, Eq, Show)
+pub struct RingStyle {
+    pub accent: Rgb
+    pub background: Rgb
+    pub icons: Rgb
+    pub opacity: f64 = 0.96
+    pub radius: f64 = 105.0
+}
+
+@derive(Eq, Show)
+pub struct Config {
+    pub mouse: MouseScroll
+    pub apps: Vec<AppLines>
+    pub trackpad: TrackpadScroll
+    pub dpi: Option<u64>
+    pub smart_shift: Option<u64>
+    pub hold_ms: u64
+    pub threshold: f64
+    /// In `BUTTON_CIDS` order; `.None` stays native.
+    pub buttons: Vec<Option<Button>>
+    pub ring: RingStyle
+    pub slots: Vec<Slot>
+}
+
+priv const BUTTON_NAMES: [str; 5] = ["thumb", "wheel_mode", "middle", "back", "forward"]
+
+/// What a file that says nothing means.
+priv fn Config.base() -> Config {
+    Config {
+        mouse: MouseScroll {}, apps: [], trackpad: TrackpadScroll {}, dpi: .None, smart_shift: .None,
+        hold_ms: 250, threshold: 40.0, buttons: [.None, .None, .None, .None, .None],
+        ring: RingStyle {
+            accent: rgb8(0xDC, 0x1F, 0x3A), background: rgb8(0x0A, 0x0A, 0x0A), icons: rgb8(0xF2, 0xF2, 0xF2),
+        },
+        slots: [],
+    }
+}
+
+pub fn parse_config(text: str) -> Config fails { ConfigError } {
+    let doc = try { toml.parse(text)? } catch {
+        toml.Error { line, col, msg, .. } => fail ConfigError { msg: "line $line, column $col: $msg" }
+    }
+    let c = Config.base()
+    for e in table(doc, "the file")? {
+        match e.key {
+            "scroll" => read_scroll(mut c, e.value)?
+            "mouse" => read_mouse(mut c, e.value)?
+            "gestures" => for f in table(e.value, "gestures")? {
+                match f.key {
+                    "hold_ms" => c.hold_ms = int(f.value, "gestures.hold_ms", 50, 5000)?.to_u64()
+                    "threshold" => c.threshold = number(f.value, "gestures.threshold", 1.0, 5000.0)?
+                    _ => unknown("gestures", f.key)?
+                }
+            }
+            "buttons" => for f in table(e.value, "buttons")? {
+                let at: Option<u64> = .None
+                for i in 0..BUTTON_COUNT {
+                    if BUTTON_NAMES[i] == f.key { at = .Some(i) }
+                }
+                let .Some(i) = at else { fail ConfigError { msg: "buttons.${f.key}: unknown button" } }
+                c.buttons[i] = .Some(read_button(f.value, "buttons.${f.key}")?)
+            }
+            "ring" => read_ring(mut c, e.value)?
+            _ => unknown("the file", e.key)?
+        }
+    }
+    let wants_ring = false
+    for b in c.buttons {
+        if b is .Some(x) && x.hold == Action.Ring { wants_ring = true }
+    }
+    if (wants_ring || c.slots.len() > 0) && (c.slots.len() < 2 || c.slots.len() > 12) {
+        fail ConfigError { msg: "ring: needs 2 to 12 [[ring.slot]] entries, found ${c.slots.len()}" }
+    }
+    c
+}
+
+priv fn read_scroll(mut c: Config, v: toml.Value) fails { ConfigError } {
+    for e in table(v, "scroll")? {
+        match e.key {
+            "mouse" => for f in table(e.value, "scroll.mouse")? {
+                match f.key {
+                    "reverse_vertical" => c.mouse.reverse_vertical = boolean(f.value, "scroll.mouse.reverse_vertical")?
+                    "reverse_horizontal" => c.mouse.reverse_horizontal = boolean(f.value, "scroll.mouse.reverse_horizontal")?
+                    "lines" => c.mouse.lines = int(f.value, "scroll.mouse.lines", 0, 100)?
+                    "horizontal_speed" => c.mouse.horizontal_speed = number(f.value, "scroll.mouse.horizontal_speed", 0.01, 100.0)?
+                    "apps" => for a in table(f.value, "scroll.mouse.apps")? {
+                        let lines = int(a.value, "scroll.mouse.apps.${a.key}", 0, 100)?
+                        c.apps.push(AppLines { bundle: a.key.clone(), lines })
+                    }
+                    _ => unknown("scroll.mouse", f.key)?
+                }
+            }
+            "trackpad" => for f in table(e.value, "scroll.trackpad")? {
+                match f.key {
+                    "reverse_vertical" => c.trackpad.reverse_vertical = boolean(f.value, "scroll.trackpad.reverse_vertical")?
+                    "reverse_horizontal" => c.trackpad.reverse_horizontal = boolean(f.value, "scroll.trackpad.reverse_horizontal")?
+                    "speed" => c.trackpad.speed = number(f.value, "scroll.trackpad.speed", 0.01, 100.0)?
+                    _ => unknown("scroll.trackpad", f.key)?
+                }
+            }
+            _ => unknown("scroll", e.key)?
+        }
+    }
+}
+
+priv fn read_mouse(mut c: Config, v: toml.Value) fails { ConfigError } {
+    for e in table(v, "mouse")? {
+        let keep = e.value is .Str(s) && s == "keep"
+        match e.key {
+            "dpi" => c.dpi = if keep { .None } else { .Some(int(e.value, "mouse.dpi", 200, 8000)?.to_u64()) }
+            "smart_shift" => {
+                if keep {
+                    c.smart_shift = .None
+                } else if e.value is .Str(s) && s == "ratchet" {
+                    c.smart_shift = .Some(0)
+                } else {
+                    c.smart_shift = .Some(int(e.value, "mouse.smart_shift", 1, 50)?.to_u64())
+                }
+            }
+            _ => unknown("mouse", e.key)?
+        }
+    }
+}
+
+priv fn read_button(v: toml.Value, path: str) -> Button fails { ConfigError } {
+    let b = Button {}
+    for e in table(v, path)? {
+        let a = action(e.value, "$path.${e.key}")?
+        if a == Action.Ring && e.key != "hold" { fail ConfigError { msg: "$path.${e.key}: the ring only works on hold" } }
+        match e.key {
+            "tap" => b.tap = a
+            "left" => b.left = a
+            "right" => b.right = a
+            "up" => b.up = a
+            "down" => b.down = a
+            "hold" => b.hold = a
+            _ => unknown(path, e.key)?
+        }
+    }
+    b
+}
+
+priv fn read_ring(mut c: Config, v: toml.Value) fails { ConfigError } {
+    for e in table(v, "ring")? {
+        match e.key {
+            "accent" => c.ring.accent = color(e.value, "ring.accent")?
+            "background" => c.ring.background = color(e.value, "ring.background")?
+            "icons" => c.ring.icons = color(e.value, "ring.icons")?
+            "opacity" => c.ring.opacity = number(e.value, "ring.opacity", 0.1, 1.0)?
+            "radius" => c.ring.radius = number(e.value, "ring.radius", 60.0, 300.0)?
+            "slot" => {
+                let .Array(items) = e.value else { fail ConfigError { msg: "ring.slot: write [[ring.slot]]" } }
+                for item in items {
+                    let s = Slot { label: "", icon: "circle", action: Action.Nothing }
+                    for f in table(item, "ring.slot")? {
+                        match f.key {
+                            "label" => s.label = text(f.value, "ring.slot.label")?
+                            "icon" => s.icon = text(f.value, "ring.slot.icon")?
+                            "action" => s.action = action(f.value, "ring.slot.action")?
+                            _ => unknown("ring.slot", f.key)?
+                        }
+                    }
+                    if s.action == Action.Ring { fail ConfigError { msg: "ring.slot: a slot can't open the ring" } }
+                    c.slots.push(move s)
+                }
+            }
+            _ => unknown("ring", e.key)?
+        }
+    }
+}
+
+priv fn unknown(path: str, key: str) fails { ConfigError } { fail ConfigError { msg: "$path: unknown key \"$key\"" } }
+
+priv fn table(v: toml.Value, path: str) -> [toml.Entry] from { v } fails { ConfigError } {
+    match v {
+        .Table(entries) => entries.view_of()
+        _ => fail ConfigError { msg: "$path: expected a table" }
+    }
+}
+priv fn boolean(v: toml.Value, path: str) -> bool fails { ConfigError } {
+    if v is .Bool(b) { b } else { fail ConfigError { msg: "$path: expected true or false" } }
+}
+priv fn text(v: toml.Value, path: str) -> str fails { ConfigError } {
+    if v is .Str(s) { s.clone() } else { fail ConfigError { msg: "$path: expected text in quotes" } }
+}
+priv fn int(v: toml.Value, path: str, lo: i64, hi: i64) -> i64 fails { ConfigError } {
+    if v is .Int(n) && n >= lo && n <= hi { n } else { fail ConfigError { msg: "$path: expected a whole number from $lo to $hi" } }
+}
+priv fn number(v: toml.Value, path: str, lo: f64, hi: f64) -> f64 fails { ConfigError } {
+    let n: f64 = match v {
+        .Int(i) => i.to_f64()
+        .Float(f) => f
+        _ => lo - 1.0
+    }
+    if n >= lo && n <= hi { n } else { fail ConfigError { msg: "$path: expected a number from $lo to $hi" } }
+}
+priv fn action(v: toml.Value, path: str) -> Action fails { ConfigError } {
+    let s = text(v, path)?
+    match parse_action(s) {
+        .Some(a) => a
+        .None => fail ConfigError { msg: "$path: unknown action \"$s\"" }
+    }
+}
+priv fn color(v: toml.Value, path: str) -> Rgb fails { ConfigError } {
+    let s = text(v, path)?
+    let n: u64 = 0
+    let ok = s.len() == 7 && s.byte(0) == '#'
+    for i in 1..std.num.max(s.len(), 1) {
+        let ch = s.byte(i)
+        let d: u8 = 16
+        if ch >= '0' && ch <= '9' { d = ch - '0' }
+        if ch >= 'a' && ch <= 'f' { d = ch - 'a' + 10 }
+        if ch >= 'A' && ch <= 'F' { d = ch - 'A' + 10 }
+        if d == 16 { ok = false }
+        n = ((n << 4) | d.to_u64()) & 0xFFFFFF
+    }
+    if !ok { fail ConfigError { msg: "$path: expected a colour like \"#DC1F3A\"" } }
+    rgb8(n >> 16, (n >> 8) & 0xFF, n & 0xFF)
+}
+priv fn rgb8(r: u64, g: u64, b: u64) -> Rgb { Rgb { r: r.to_f64() / 255.0, g: g.to_f64() / 255.0, b: b.to_f64() / 255.0 } }
+
+// How the rest of the program reads it.
+
+pub fn Config.gesture(c: Config, button: u64) -> GestureOptions {
+    let none = GestureOptions { hold_ms: c.hold_ms, threshold: c.threshold, slots: c.slots.len() }
+    let .Some(b) = c.buttons[button] else { return none }
+    let hold: Hold = if b.hold == Action.Ring { .Ring } else if b.hold == Action.Nothing { .Nothing } else { .Action }
+    let off = Action.Nothing
+    GestureOptions { hold, swipes: b.left != off || b.right != off || b.up != off || b.down != off, ..none }
+}
+
+pub fn Config.device(c: Config) -> DeviceSetup {
+    let flags: [u8; 5] = [0, 0, 0, 0, 0]
+    for i in 0..BUTTON_COUNT {
+        let g = c.gesture(i)
+        flags[i] = if c.buttons[i] is .None { KEEP_NATIVE } else if g.swipes || g.hold == Hold.Ring { DIVERT_WITH_MOVES } else { DIVERT }
+    }
+    DeviceSetup { button_flags: flags, dpi: c.dpi, smart_shift: c.smart_shift }
+}

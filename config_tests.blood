@@ -1,0 +1,59 @@
+namespace chouse
+
+priv fn message(text: str) -> str { try { let _ = parse_config(text)?; "" } catch { ConfigError { msg } => msg } }
+
+test "the default file reads back as documented" {
+    let c = parse_config(DEFAULT_CONFIG)?
+    assert c.mouse == MouseScroll {}
+    assert c.trackpad == TrackpadScroll {}
+    assert c.apps == [AppLines { bundle: "com.apple.Preview", lines: 6 }]
+    assert c.dpi == .Some(1000) && c.smart_shift == .Some(0)
+    assert c.slots.len() == 8
+    assert c.ring == parse_config("")?.ring
+    assert c.slots[1].action == Action.Key(KeyCombo { code: 8, flags: FLAG_CMD })
+    assert c.gesture(0) == GestureOptions { hold: Hold.Ring, swipes: true }
+    assert c.device().button_flags == [0x33, 0x22, 0x22, 0x22, 0x22]
+}
+
+test "an empty file is valid and leaves every button native" {
+    let c = parse_config("")?
+    assert c.device() == DeviceSetup { button_flags: [0x22, 0x22, 0x22, 0x22, 0x22], dpi: .None, smart_shift: .None }
+}
+
+test "a tap-only button isn't asked for its movement" {
+    let c = parse_config("[buttons.back]\ntap = 'key:cmd+left'\nhold = 'app:Safari'")?
+    assert c.device().button_flags[3] == DIVERT
+    assert c.gesture(3).hold == Hold.Action
+}
+
+test "mistakes are explained" {
+    assert message("[mouse]\ndpi = 9") == "mouse.dpi: expected a whole number from 200 to 8000"
+    assert message("[mouse]\ndip = 900") == "mouse: unknown key \"dip\""
+    assert message("[buttons.thumb]\ntap = 'fly'") == "buttons.thumb.tap: unknown action \"fly\""
+    assert message("[buttons.thumb]\ntap = 'ring'") == "buttons.thumb.tap: the ring only works on hold"
+    assert message("[buttons.thumb]\nhold = 'ring'").starts_with("ring: needs 2 to 12")
+    assert message("[buttons.pinky]") == "buttons.pinky: unknown button"
+    assert message("[ring]\naccent = 'red'") == "ring.accent: expected a colour like \"#DC1F3A\""
+    assert message("[ring]\naccent = ''").starts_with("ring.accent")
+    assert message("scroll = 3") == "scroll: expected a table"
+    assert message("[mouse\n").starts_with("line 1")
+}
+
+test "actions" {
+    assert parse_action("shell:echo a:b") == .Some(Action.Shell("echo a:b"))
+    assert parse_action("back") == .Some(Action.Click(3))
+    assert parse_action("key:cmd") == .None
+    assert parse_action("key:a+b") == .None
+    assert parse_action("app:") == .None
+    assert parse_keys("ctrl+left") == .Some(KeyCombo { code: 123, flags: 0xA40000 })
+    assert parse_keys("cmd+shift+4") == .Some(KeyCombo { code: 21, flags: 0x120000 })
+}
+
+test "scroll" {
+    let hard = Delta { line: 7, fixed: 7.3, point: 73 }
+    assert hard.notch(true, 2) == Delta { line: -2, fixed: -2.0, point: -20 }
+    assert Delta { line: 0, fixed: -0.1, point: -1 }.notch(true, 2) == Delta { line: 2, fixed: 2.0, point: 20 }
+    assert hard.notch(true, 0) == Delta { line: -7, fixed: -7.3, point: -73 }
+    assert Delta { line: -1, fixed: -1.0, point: -10 }.scaled(-3.0) == Delta { line: 3, fixed: 3.0, point: 30 }
+    assert Delta { line: 0, fixed: 1.0, point: 30 }.scaled(0.5) == Delta { line: 0, fixed: 0.5, point: 15 }
+}

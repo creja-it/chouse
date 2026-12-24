@@ -1,0 +1,36 @@
+namespace chouse
+
+test "an inked circle stays close to the real one, and is the same every time" {
+    let at = Point { x: 0.0, y: 0.0 }
+    let a = inked(circle(at, 100.0), 2.0, 3)
+    let b = inked(circle(at, 100.0), 2.0, 3)
+    let uneven = false
+    assert a.len() > 180 && a.len() == b.len()
+    for i in 0..a.len() {
+        let r = std.f64.sqrt(a[i].x * a[i].x + a[i].y * a[i].y)
+        assert r > 97.5 && r < 102.5
+        if r > 100.4 { uneven = true }
+        assert a[i].x == b[i].x && a[i].y == b[i].y
+    }
+    assert uneven
+}
+
+test "a drop's tip is where the ring expects it" {
+    let low = 0.0
+    let high = 0.0
+    for p in drop_shape(Point { x: 0.0, y: 0.0 }, 10.0, false) {
+        low = std.num.min(low, p.y)
+        high = std.num.max(high, p.y)
+    }
+    assert low == -18.6
+    assert high > 9.99 && high < 10.01
+}
+
+test "labels take at most two rows" {
+    assert label_rows("Copy", 12) == ["Copy"]
+    assert label_rows("Mission Control", 12) == ["Mission", "Control"]
+    assert label_rows("New private window", 12) == ["New private", "window"]
+    assert label_rows("Supercalifragilistic", 8) == ["Superca…"]
+    assert label_rows("Perché così è", 6) == ["Perché", "così è"]
+    assert label_rows("", 12).is_empty()
+}

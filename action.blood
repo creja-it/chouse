@@ -1,0 +1,130 @@
+/// What a button, a swipe or a ring slot can do.
+namespace chouse
+
+@derive(Copy, Eq, Show)
+pub struct KeyCombo { pub code: u16, pub flags: u64 }
+
+@derive(Eq, Show)
+pub enum Action {
+    Nothing
+    /// Opens the ring; only meaningful as a button's `hold`.
+    Ring
+    MissionControl, AppExpose, ShowDesktop, Launchpad, SpaceLeft, SpaceRight
+    Screenshot
+    /// An `NX_KEYTYPE_*` system key: volume, playback…
+    Media(u64)
+    /// A mouse button click: 2 middle, 3 back, 4 forward.
+    Click(u64)
+    Key(KeyCombo)
+    App(str), Url(str), Shell(str)
+}
+
+pub const FLAG_SHIFT: u64 = 0x20000
+pub const FLAG_CTRL: u64 = 0x40000
+pub const FLAG_ALT: u64 = 0x80000
+pub const FLAG_CMD: u64 = 0x100000
+/// How macOS marks arrows; system shortcuts ignore them otherwise.
+priv const FLAGS_ARROW: u64 = 0xA00000
+
+pub fn parse_action(s: str) -> Option<Action> {
+    match s {
+        "none" => return .Some(.Nothing)
+        "ring" => return .Some(.Ring)
+        "mission_control" => return .Some(.MissionControl)
+        "app_expose" => return .Some(.AppExpose)
+        "show_desktop" => return .Some(.ShowDesktop)
+        "launchpad" => return .Some(.Launchpad)
+        "space_left" => return .Some(.SpaceLeft)
+        "space_right" => return .Some(.SpaceRight)
+        "screenshot" => return .Some(.Screenshot)
+        "volume_up" => return .Some(.Media(0))
+        "volume_down" => return .Some(.Media(1))
+        "mute" => return .Some(.Media(7))
+        "play_pause" => return .Some(.Media(16))
+        "next_track" => return .Some(.Media(17))
+        "previous_track" => return .Some(.Media(18))
+        "middle_click" => return .Some(.Click(2))
+        "back" => return .Some(.Click(3))
+        "forward" => return .Some(.Click(4))
+        _ => {}
+    }
+    let at = s.find(":") ?? 0
+    if at == 0 || at + 1 >= s.len() { return .None }
+    let arg = s[at + 1..]
+    match s[..at] {
+        "key" => match parse_keys(arg) {
+            .Some(k) => .Some(.Key(k))
+            .None => .None
+        }
+        "app" => .Some(.App(arg.clone()))
+        "url" => .Some(.Url(arg.clone()))
+        "shell" => .Some(.Shell(arg.clone()))
+        _ => .None
+    }
+}
+
+/// `cmd+shift+4`: any modifiers and exactly one key.
+pub fn parse_keys(s: str) -> Option<KeyCombo> {
+    let flags: u64 = 0
+    let code: Option<u16> = .None
+    for part in s.split("+") {
+        match part {
+            "cmd" => flags |= FLAG_CMD
+            "shift" => flags |= FLAG_SHIFT
+            "alt" | "opt" => flags |= FLAG_ALT
+            "ctrl" => flags |= FLAG_CTRL
+            _ => {
+                if code is .Some(_) { return .None }
+                code = key_code(part)
+                if code is .None { return .None }
+            }
+        }
+    }
+    let .Some(c) = code else { return .None }
+    .Some(with_arrow_flags(KeyCombo { code: c, flags }))
+}
+
+pub fn with_arrow_flags(k: KeyCombo) -> KeyCombo {
+    if k.code >= 123 && k.code <= 126 { KeyCombo { flags: k.flags | FLAGS_ARROW, ..k } } else { k }
+}
+
+/// Virtual key codes by position on an ANSI/ISO keyboard.
+priv fn key_code(k: str) -> Option<u16> {
+    let names: [str; 49] = [
+        "a", "s", "d", "f", "h", "g", "z", "x", "c", "v", "section", "b", "q", "w", "e", "r", "y", "t",
+        "1", "2", "3", "4", "6", "5", "equal", "9", "7", "minus", "8", "0", "bracket_right", "o", "u",
+        "bracket_left", "i", "p", "return", "l", "j", "quote", "k", "semicolon", "backslash", "comma",
+        "slash", "n", "m", "period", "tab",
+    ]
+    for i in 0..49 {
+        if names[i] == k { return .Some(i.to_u16()) }
+    }
+    match k {
+        "space" => .Some(49)
+        "grave" => .Some(50)
+        "delete" => .Some(51)
+        "esc" => .Some(53)
+        "f1" => .Some(122)
+        "f2" => .Some(120)
+        "f3" => .Some(99)
+        "f4" => .Some(118)
+        "f5" => .Some(96)
+        "f6" => .Some(97)
+        "f7" => .Some(98)
+        "f8" => .Some(100)
+        "f9" => .Some(101)
+        "f10" => .Some(109)
+        "f11" => .Some(103)
+        "f12" => .Some(111)
+        "home" => .Some(115)
+        "page_up" => .Some(116)
+        "forward_delete" => .Some(117)
+        "end" => .Some(119)
+        "page_down" => .Some(121)
+        "left" => .Some(123)
+        "right" => .Some(124)
+        "down" => .Some(125)
+        "up" => .Some(126)
+        _ => .None
+    }
+}

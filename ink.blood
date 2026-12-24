@@ -1,0 +1,114 @@
+/// Shapes with the uneven edge of a hand-inked stamp, and how a label is split over them. Pure.
+namespace chouse
+
+priv const TAU: f64 = 6.283185307179586
+
+/// Repeatable value in -1..1 for a lattice point.
+priv fn hash(n: u64, seed: u64) -> f64 {
+    let x = n * 2_654_435 + seed * 40_503 + 12_345
+    x = (x ^ (x >> 13)) % 1_000_003
+    x = (x * 48_271) % 2_147_483_647
+    (x % 2001).to_f64() / 1000.0 - 1.0
+}
+
+/// How far the edge strays `at` points along the outline: slow waves, with a sharp nick now and then.
+priv fn stray(at: f64, seed: u64) -> f64 {
+    let n = (at / 7.0).to_i64().to_u64()
+    let t = at / 7.0 - n.to_f64()
+    let wave = hash(n, seed) * (1.0 - t) + hash(n + 1, seed) * t
+    let nick = hash((at / 3.0).to_i64().to_u64(), seed + 7)
+    if nick > 0.86 { wave * 0.5 - 0.5 } else { wave * 0.5 }
+}
+
+/// Redraws a closed outline, given anticlockwise, with an edge that strays up to `rough` points.
+pub fn inked(outline: Vec<Point>, rough: f64, seed: u64) -> Vec<Point> {
+    let out: Vec<Point> = []
+    let walked = 0.0
+    for i in 0..outline.len() {
+        let a = outline[i]
+        let b = outline[(i + 1) % outline.len()]
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len > 0.0 {
+            let steps = std.num.max((len / 1.5).to_i64(), 1)
+            for s in 0..steps {
+                let t = s.to_f64() / steps.to_f64()
+                let k = stray(walked + len * t, seed) * rough / len
+                out.push(Point { x: a.x + dx * t + dy * k, y: a.y + dy * t - dx * k })
+            }
+            walked = walked + len
+        }
+    }
+    out
+}
+
+pub fn circle(at: Point, r: f64) -> Vec<Point> {
+    let out: Vec<Point> = []
+    for i in 0..180 {
+        let a = TAU * i.to_f64() / 180.0
+        out.push(Point { x: at.x + r * std.f64.cos(a), y: at.y + r * std.f64.sin(a) })
+    }
+    out
+}
+
+/// A drop: a circle of radius `r` around `at` whose tip points straight down (or up).
+pub fn drop_shape(at: Point, r: f64, up: bool) -> Vec<Point> {
+    let out: Vec<Point> = []
+    // The straight sides touch the circle 60 degrees either side of the tip.
+    let side = if up { 1.0 } else { -1.0 }
+    let from = side * TAU / 4.0 + TAU / 6.0
+    for i in 0..121 {
+        let a = from + TAU * 2.0 / 3.0 * i.to_f64() / 120.0
+        out.push(Point { x: at.x + r * std.f64.cos(a), y: at.y + r * std.f64.sin(a) })
+    }
+    // A blunt tip, like the drop in Blood's logo.
+    let tip = r * DROP_TIP
+    out.push(Point { x: at.x + side * r * 0.09, y: at.y + side * (tip - r * 0.06) })
+    out.push(Point { x: at.x, y: at.y + side * tip })
+    out.push(Point { x: at.x - side * r * 0.09, y: at.y + side * (tip - r * 0.06) })
+    out
+}
+
+/// How far a drop's tip is from its centre, in radii.
+pub const DROP_TIP: f64 = 1.86
+
+pub fn box_shape(r: Rect) -> Vec<Point> {
+    [
+        Point { x: r.x, y: r.y }, Point { x: r.x + r.w, y: r.y },
+        Point { x: r.x + r.w, y: r.y + r.h }, Point { x: r.x, y: r.y + r.h },
+    ]
+}
+
+/// One or two rows of at most `max` characters, broken between words when possible.
+pub fn label_rows(label: str, max: u64) -> Vec<str> {
+    let rows: Vec<str> = []
+    let row = ""
+    for word in label.split(" ") {
+        if row.is_empty() {
+            row = word.clone()
+        } else if rows.is_empty() && length(row) + 1 + length(word) > max {
+            rows.push(row.clone())
+            row = word.clone()
+        } else {
+            row = "$row $word"
+        }
+    }
+    if !row.is_empty() { rows.push(row.clone()) }
+    for i in 0..rows.len() {
+        if length(rows[i]) > max { rows[i] = shortened(rows[i], max) }
+    }
+    rows
+}
+
+priv fn length(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() { n = n + 1 }
+    n
+}
+
+priv fn shortened(s: str, max: u64) -> str {
+    let at: u64 = 0
+    for _ in 1..max { at = at + std.text.decode_char(s, at).len }
+    "${s[0..at]}…"
+}

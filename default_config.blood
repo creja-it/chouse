@@ -1,0 +1,96 @@
+/// The commented configuration written on first run.
+namespace chouse
+
+pub const DEFAULT_CONFIG: str = """
+    # Chouse. Saved changes apply immediately; `chouse check` explains mistakes.
+
+    [scroll.mouse]
+    reverse_vertical = true
+    reverse_horizontal = true
+    lines = 2               # per wheel notch; 0 keeps macOS acceleration
+    horizontal_speed = 3.0  # thumb wheel multiplier
+
+    # Lines per notch for single apps, by bundle id.
+    [scroll.mouse.apps]
+    "com.apple.Preview" = 6
+
+    # Trackpads and Magic Mouse. These defaults leave them exactly as macOS has them.
+    [scroll.trackpad]
+    reverse_vertical = false
+    reverse_horizontal = false
+    speed = 1.0
+
+    [mouse]
+    dpi = 1000              # 200-8000, or "keep"
+    smart_shift = "ratchet" # always notched; 1-50 = spin free above that speed; or "keep"
+
+    [gestures]
+    hold_ms = 250           # how long is a long press
+    threshold = 40          # how far is a swipe
+
+    # Buttons: thumb, wheel_mode (behind the wheel), middle, back, forward.
+    # Each takes tap, left, right, up, down and hold. A button that isn't here stays native.
+    #
+    # Actions:
+    #   none, mission_control, app_expose, show_desktop, launchpad, space_left, space_right,
+    #   screenshot, play_pause, next_track, previous_track, mute, volume_up, volume_down,
+    #   middle_click, back, forward
+    #   "key:cmd+shift+4"   "app:Safari"   "url:https://…"   "shell:say hello"
+    #   ring (only for hold)
+    [buttons.thumb]
+    tap = "mission_control"
+    left = "space_left"
+    right = "space_right"
+    up = "mission_control"
+    down = "app_expose"
+    hold = "ring"
+
+    [ring]
+    accent = "#DC1F3A"
+    background = "#0A0A0A"
+    icons = "#F2F2F2"
+    opacity = 0.96
+    radius = 105            # from the centre to the icons
+
+    # 2 to 12 slots, clockwise from the top. Icons are SF Symbols names.
+    [[ring.slot]]
+    label = "Mission Control"
+    icon = "rectangle.3.group"
+    action = "mission_control"
+
+    [[ring.slot]]
+    label = "Copy"
+    icon = "doc.on.doc"
+    action = "key:cmd+c"
+
+    [[ring.slot]]
+    label = "Paste"
+    icon = "doc.on.clipboard"
+    action = "key:cmd+v"
+
+    [[ring.slot]]
+    label = "Screenshot"
+    icon = "camera.viewfinder"
+    action = "screenshot"
+
+    [[ring.slot]]
+    label = "Desktop"
+    icon = "menubar.dock.rectangle"
+    action = "show_desktop"
+
+    [[ring.slot]]
+    label = "Apps"
+    icon = "square.grid.3x3"
+    action = "launchpad"
+
+    [[ring.slot]]
+    label = "Mute"
+    icon = "speaker.slash"
+    action = "mute"
+
+    [[ring.slot]]
+    label = "Play / Pause"
+    icon = "playpause"
+    action = "play_pause"
+
+    """
