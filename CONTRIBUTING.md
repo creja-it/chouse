@@ -7,6 +7,7 @@ Include your mouse, how it connects (Bolt, Unifying or Bluetooth), your macOS ve
 To work on the code:
 
 ```sh
+blood pkg fetch    # once
 blood check
 blood test
 blood build chouse.main -o chouse

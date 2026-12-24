@@ -5,6 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 command -v blood >/dev/null || PATH="$HOME/.blood/bin:$PATH"
+blood pkg fetch
 app=dist/Chouse.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
