@@ -1,0 +1,434 @@
+/// The four pages.
+namespace chouse.settings
+
+priv const PAGES: [(Page, str); 4] = [
+    (Page.Buttons, "BUTTONS"), (Page.Ring, "RING"), (Page.Scrolling, "SCROLLING"), (Page.Mouse, "MOUSE"),
+]
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let root = v.style(ui.Style { bg: .Some(black()) })
+    v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.col("page", ui.Box { h: .Fill }) { mut v =>
+            header(s, mut v)
+            let body = v.style(ui.Style { pad: ui.Insets { left: 32.0, top: 16.0, right: 32.0, bottom: 12.0 } })
+            v.col("body", ui.Box { h: .Fill, style: body }) { mut v =>
+                if s.broken is .Some(why) {
+                    broken(why, mut v)
+                } else {
+                    match s.page {
+                        .Buttons => buttons_page(s, mut v)
+                        .Ring => ring_page(s, mut v)
+                        .Scrolling => scrolling_page(s, mut v)
+                        .Mouse => mouse_page(s, mut v)
+                    }
+                }
+            }
+            footer(s, mut v)
+        }
+        if s.picker is .Some(p) { picker(s, p, mut v) }
+    }
+}
+
+priv fn header(s: State, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } })
+    v.row("header", ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, justify: .Center, style: bar }) { mut v =>
+        for i in 0..PAGES.len() {
+            let (page, name) = PAGES[i]
+            let here = page == s.page
+            v.stack(name, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+                v.on_click(.Go(page))
+                v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                stamp(mut v, "stamp", name, 12.5, if here { red() } else { black() }, if here { black() } else { dim() }, 17 + i)
+            }
+        }
+    }
+}
+
+priv fn footer(s: State, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { pad: ui.Insets.xy(32.0, 0.0) })
+    v.row("footer", ui.Box { h: .Fixed { pt: 48.0 }, gap: 12.0, align: .Center, style: bar }) { mut v =>
+        if s.notice.is_empty() {
+            words(mut v, "status", "Changes apply right away.", 11.5, dim())
+        } else {
+            words(mut v, "status", s.notice, 11.5, red())
+        }
+        button(mut v, "file", "Open config.toml", .OpenFile)
+    }
+}
+
+priv fn broken(why: str, mut v: ui.View<Msg>) {
+    v.col("broken", ui.Box { h: .Fill, gap: 14.0, justify: .Center }) { mut v =>
+        stamp(mut v, "title", "THE FILE HAS A MISTAKE", 15.0, red(), black(), 5)
+        words(mut v, "why", why, 14.0, bone())
+        words(mut v, "how", "Fix it in config.toml and come back here. Until then Chouse goes on with the last good version.", 12.5, dim())
+    }
+}
+
+// Buttons
+
+priv const BUTTONS: [(str, str); 5] = [
+    ("Thumb", "Under your thumb"), ("Wheel mode", "Behind the wheel"), ("Middle", "Press the wheel"),
+    ("Back", "Side, towards you"), ("Forward", "Side, away from you"),
+]
+priv const CELL: f32 = 168.0
+
+pub fn gesture_title(gesture: u64) -> str {
+    match gesture {
+        0 => "Click"
+        1 => "← Left"
+        2 => "→ Right"
+        3 => "↑ Up"
+        4 => "↓ Down"
+        _ => "Hold"
+    }
+}
+
+priv fn buttons_page(s: State, mut v: ui.View<Msg>) {
+    v.row("buttons", ui.Box { h: .Fill, gap: 36.0 }) { mut v =>
+        v.col("list", ui.Box { w: .Fixed { pt: 190.0 }, gap: 4.0 }) { mut v =>
+            for i in 0..5 {
+                let (name, about) = BUTTONS[i]
+                let here = i == s.button
+                let own = s.config.buttons[i] is .Some(_)
+                let style = v.style(ui.Style {
+                    pad: ui.Insets.xy(12.0, 9.0), radius: 3.0
+                    bg: .Some(if here { raised() } else { black() }), hover_bg: .Some(if here { raised() } else { panel_color() })
+                })
+                v.row_ix(i, ui.Box { gap: 10.0, align: .Center, style }) { mut v =>
+                    v.on_click(.Button(i))
+                    v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                    v.system_symbol("drop", if own { "drop.fill" } else { "drop" }, 14.0, 11.0, 1, .Color { color: if own { red() } else { dim() } })
+                    v.col("name", ui.Box { gap: 2.0 }) { mut v =>
+                        words(mut v, "title", name, 13.0, if here || own { bone() } else { dim() })
+                        words(mut v, "about", about, 11.0, dim())
+                    }
+                }
+            }
+        }
+        v.col("gestures", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+            let own = s.config.buttons[s.button] is .Some(_)
+            let b = if s.config.buttons[s.button] is .Some(x) { x.clone() } else { chouse.Button {} }
+            setting(mut v, "own", "Let Chouse handle this button", if own { "" } else { "Now it does what macOS does with it." }) { mut v =>
+                switch(mut v, "switch", "Handle this button", own, .Handle { button: s.button, on: !own })
+            }
+            let faded = v.style(ui.Style { opacity: if own { 1.0 } else { 0.45 } })
+            v.col("cross", ui.Box { gap: 10.0, style: faded }) { mut v =>
+                for row in 0..3 {
+                    v.row_ix(row, ui.Box { gap: 10.0, justify: .Center }) { mut v =>
+                        let cells: Vec<u64> = match row {
+                            0 => [3]
+                            1 => [1, 0, 2]
+                            _ => [4]
+                        }
+                        for g in cells {
+                            action_button(mut v, GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL }, .Pick(.Gesture { button: s.button, gesture: g }))
+                        }
+                    }
+                }
+                v.row("hold", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    action_button(mut v, "hold", "Press and hold", b.hold, .Fixed { pt: CELL * 3.0 + 20.0 }, .Pick(.Gesture { button: s.button, gesture: 5 }))
+                }
+            }
+        }
+    }
+}
+
+// Ring
+
+priv const PREVIEW: f64 = 340.0
+
+priv fn rgb(c: chouse.Rgb) -> ui.Color {
+    ui.Color.srgb((c.r * 255.0 + 0.5).to_u8(), (c.g * 255.0 + 0.5).to_u8(), (c.b * 255.0 + 0.5).to_u8(), 1.0)
+}
+
+/// The ring as the pointer will meet it, to scale; a click on an icon opens its slot.
+priv fn ring_preview(s: State, mut v: ui.View<Msg>) {
+    let c = s.config.ring
+    let side = (c.radius + chouse.DROP + chouse.MARGIN) * 2.0
+    let k = PREVIEW / side
+    let half = PREVIEW / 2.0
+    let centre = chouse.Point { x: half, y: half }
+    let zero = chouse.Point { x: 0.0, y: 0.0 }
+    let count = s.config.slots.len()
+    v.stack("ring", ui.Box { w: .Fixed { pt: PREVIEW.to_f32() }, h: .Fixed { pt: PREVIEW.to_f32() } }) { mut v =>
+        // A thin rim: the default background is the window's own colour.
+        fill(mut v, chouse.inked(chouse.circle(zero, side / 2.0 - 4.0), 3.0, 5), zero, centre, k, line())
+        fill(mut v, chouse.inked(chouse.circle(zero, side / 2.0 - 5.2), 3.0, 5), zero, centre, k, rgb(c.background))
+        if s.slot is .Some(i) {
+            let turn = chouse.angle(i, count)
+            let cos = std.f64.cos(turn)
+            let sin = std.f64.sin(turn)
+            let out = chouse.Point { x: 0.0, y: c.radius }
+            let turned: Vec<chouse.Point> = []
+            for p in chouse.inked(chouse.drop_shape(out, chouse.DROP, false), 1.6, 11) {
+                turned.push(chouse.Point { x: cos * p.x + sin * p.y, y: cos * p.y - sin * p.x })
+            }
+            fill(mut v, turned, chouse.Point { x: sin * c.radius, y: cos * c.radius }, centre, k, rgb(c.accent))
+        } else {
+            let at = chouse.Point { x: 0.0, y: -3.0 }
+            fill(mut v, chouse.inked(chouse.drop_shape(at, 9.0, true), 0.8, 2), at, centre, k, rgb(c.accent))
+        }
+        let box = 44.0 * k
+        for i in 0..count {
+            let turn = chouse.angle(i, count)
+            let here = s.slot == .Some(i)
+            let place = ui.Insets {
+                left: (half + std.f64.sin(turn) * c.radius * k - box / 2.0).to_f32()
+                top: (half - std.f64.cos(turn) * c.radius * k - box / 2.0).to_f32(), right: 0.0, bottom: 0.0
+            }
+            v.col_ix(i, ui.Box { w: .Hug, h: .Hug, pad: place }) { mut v =>
+                v.stack("slot", ui.Box { w: .Fixed { pt: box.to_f32() }, h: .Fixed { pt: box.to_f32() } }) { mut v =>
+                    v.on_click(.Slot(if here { .None } else { .Some(i) }))
+                    v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, s.config.slots[i].label)
+                    v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        let ink = if here { rgb(c.background) } else { rgb(c.icons).with_alpha(0.82) }
+                        v.system_symbol("icon", s.config.slots[i].icon, (28.0 * k).to_f32(), (19.0 * k).to_f32(), 1, .Color { color: ink })
+                    }
+                }
+            }
+        }
+        if s.slot is .Some(i) {
+            v.col("label", ui.Box { h: .Fill, justify: .Center, align: .Center, gap: 0.0 }) { mut v =>
+                v.decorative()
+                let room = (c.radius - chouse.DROP * chouse.DROP_TIP) * 2.0 - 20.0
+                let rows = chouse.label_rows(s.config.slots[i].label, std.num.clamp((room / 7.8).to_i64(), 4, 40).to_u64())
+                for r in 0..rows.len() {
+                    stamp(mut v, "row$r", upper(rows[r]), (12.5 * k).to_f32(), rgb(c.accent), rgb(c.background), 17 + r)
+                }
+            }
+        }
+    }
+}
+
+priv fn ring_page(s: State, mut v: ui.View<Msg>) {
+    v.row("ring-page", ui.Box { h: .Fill, gap: 40.0 }) { mut v =>
+        v.col("left", ui.Box { w: .Fixed { pt: PREVIEW.to_f32() }, h: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            ring_preview(s, mut v)
+            v.row("add", ui.Box { justify: .Center }) { mut v =>
+                if s.config.slots.len() < MAX_SLOTS { button(mut v, "add", "Add a shortcut", .AddSlot) }
+            }
+        }
+        v.col("right", ui.Box { h: .Fill, gap: 14.0 }) { mut v =>
+            if s.slot is .Some(i) { slot_editor(s, i, mut v) } else { ring_look(s, mut v) }
+        }
+    }
+}
+
+/// Symbols worth having one click away.
+priv const ICONS: [str; 32] = [
+    "rectangle.3.group", "menubar.dock.rectangle", "square.grid.3x3", "macwindow", "doc.on.doc", "doc.on.clipboard", "scissors", "arrow.uturn.backward",
+    "camera.viewfinder", "magnifyingglass", "note.text", "calendar", "envelope", "message", "phone", "folder",
+    "terminal", "globe", "link", "bookmark", "star", "heart", "bolt", "lock",
+    "speaker.slash", "playpause", "forward.end", "mic", "video", "paintbrush", "trash", "gearshape",
+]
+
+priv fn slot_editor(s: State, i: u64, mut v: ui.View<Msg>) {
+    let slot = s.config.slots[i].clone()
+    let count = s.config.slots.len()
+    v.row("tools", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        caps(mut v, "n", "Shortcut ${i + 1} of $count", dim())
+        v.space()
+        symbol_button(mut v, "earlier", "arrow.counterclockwise", "Move back", true, .MoveSlot { from: i, to: (i + count - 1) % count })
+        symbol_button(mut v, "later", "arrow.clockwise", "Move on", true, .MoveSlot { from: i, to: (i + 1) % count })
+        symbol_button(mut v, "remove", "trash", "Remove", count > 2, .RemoveSlot(i))
+        symbol_button(mut v, "done", "xmark", "Done", true, .Slot(.None))
+    }
+    action_button(mut v, "action", "Does", slot.action, .Fill, .Pick(.Slot { index: i }))
+    v.col("label", ui.Box { gap: 6.0 }) { mut v =>
+        caps(mut v, "caption", "Label", dim())
+        // The key goes with the slot: each has an undo of its own.
+        field(mut v, "label$i", "Label", slot.label, .Fill) { move t => .SetText { path: "ring.slot[$i].label", text: t } }
+    }
+    v.col("icon", ui.Box { gap: 6.0 }) { mut v =>
+        caps(mut v, "caption", "Icon: any SF Symbol", dim())
+        field(mut v, "icon$i", "Icon", slot.icon, .Fill) { move t => .SetText { path: "ring.slot[$i].icon", text: t } }
+        for row in 0..4 {
+            v.row_ix(row, ui.Box { gap: 4.0 }) { mut v =>
+                for n in row * 8..row * 8 + 8 {
+                    let here = ICONS[n] == slot.icon
+                    let style = v.style(ui.Style { radius: 3.0, bg: .Some(if here { red() } else { black() }), hover_bg: .Some(if here { red() } else { raised() }) })
+                    v.stack(ICONS[n], ui.Box { h: .Fixed { pt: 34.0 }, style }) { mut v =>
+                        v.on_click(.SetText { path: "ring.slot[$i].icon", text: ICONS[n].clone() })
+                        v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, ICONS[n])
+                        v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                            v.system_symbol("icon", ICONS[n], 22.0, 15.0, 1, .Color { color: if here { black() } else { bone() } })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn ring_look(s: State, mut v: ui.View<Msg>) {
+    words(mut v, "hint", "Click an icon in the ring to change it.", 12.5, dim())
+    v.row("inks", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        for i in 0..INKS.len() {
+            let here = s.colors[0] == INKS[i][0] && s.colors[1] == INKS[i][1] && s.colors[2] == INKS[i][2]
+            let paper = if parse_color(INKS[i][1]) is .Some(c) { rgb(c) } else { black() }
+            let ink = if parse_color(INKS[i][0]) is .Some(c) { rgb(c) } else { red() }
+            let style = v.style(ui.Style { corners: .Circle, bg: .Some(paper), border_w: 2.0, border: .Some(if here { bone() } else { line() }), hover_border: .Some(dim()) })
+            v.stack("ink$i", ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, style }) { mut v =>
+                v.on_click(.Colors(i))
+                v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "Colours ${i + 1}")
+                v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    v.system_symbol("drop", "drop.fill", 22.0, 17.0, 1, .Color { color: ink })
+                }
+            }
+        }
+    }
+    let names: [str; 3] = ["Ink", "Paper", "Icons"]
+    for i in 0..3 {
+        setting(mut v, COLORS[i], names[i], "") { mut v =>
+            let shown = if parse_color(s.colors[i]) is .Some(c) { rgb(c) } else { ui.Color.clear() }
+            let swatch = v.style(ui.Style { corners: .Circle, bg: .Some(shown), border_w: 1.0, border: .Some(line()) })
+            v.rect("swatch", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, style: swatch })
+            field(mut v, "hex", names[i], s.colors[i], .Fixed { pt: 100.0 }) { move t => .Color { which: i, text: t } }
+        }
+    }
+    setting(mut v, "opacity", "Opacity", "") { mut v =>
+        slider(mut v, "opacity", s.config.ring.opacity, ui.kit.SliderSpec { min: 0.3, max: 1.0, step: 0.01, width: 170.0 }, "${(s.config.ring.opacity * 100.0 + 0.5).to_i64()}%") { x =>
+            .Set { path: "ring.opacity", value: decimal(x.to_f64(), 100) }
+        }
+    }
+    setting(mut v, "radius", "Size", "") { mut v =>
+        slider(mut v, "radius", s.config.ring.radius, ui.kit.SliderSpec { min: 60.0, max: 220.0, step: 5.0, width: 170.0 }, "${(s.config.ring.radius + 0.5).to_i64()} pt") { x =>
+            .Set { path: "ring.radius", value: "${(x + 0.5).to_i64()}" }
+        }
+    }
+}
+
+/// `x` with as many decimals as `unit` (10, 100) has zeros, always with a point: TOML tells 3 from 3.0.
+pub fn decimal(x: f64, unit: i64) -> str {
+    let n = (x * unit.to_f64() + 0.5).to_i64()
+    let rest = "${n % unit}"
+    if unit == 100 && rest.len() < 2 { rest = "0$rest" }
+    "${n / unit}.$rest"
+}
+
+// Scrolling
+
+priv fn scrolling_page(s: State, mut v: ui.View<Msg>) {
+    let m = s.config.mouse
+    let t = s.config.trackpad
+    v.row("scrolling", ui.Box { h: .Fill, gap: 48.0 }) { mut v =>
+        v.col("mouse", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+            stamp(mut v, "title", "MOUSE", 11.0, bone(), black(), 21)
+            setting(mut v, "rv", "Reverse up and down", "") { mut v =>
+                switch(mut v, "switch", "Reverse up and down", m.reverse_vertical, .Set { path: "scroll.mouse.reverse_vertical", value: "${!m.reverse_vertical}" })
+            }
+            setting(mut v, "rh", "Reverse left and right", "") { mut v =>
+                switch(mut v, "switch", "Reverse left and right", m.reverse_horizontal, .Set { path: "scroll.mouse.reverse_horizontal", value: "${!m.reverse_horizontal}" })
+            }
+            setting(mut v, "lines", "Lines per notch", "") { mut v => lines(mut v, m.lines, 0, "scroll.mouse.lines") }
+            setting(mut v, "speed", "Thumb wheel", "") { mut v =>
+                slider(mut v, "speed", m.horizontal_speed, ui.kit.SliderSpec { min: 0.5, max: 10.0, step: 0.5, width: 120.0 }, "${decimal(m.horizontal_speed, 10)}×") { x =>
+                    .Set { path: "scroll.mouse.horizontal_speed", value: decimal(x.to_f64(), 10) }
+                }
+            }
+        }
+        v.col("trackpad", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+            stamp(mut v, "title", "TRACKPAD", 11.0, bone(), black(), 22)
+            setting(mut v, "rv", "Reverse up and down", "") { mut v =>
+                switch(mut v, "switch", "Reverse up and down", t.reverse_vertical, .Set { path: "scroll.trackpad.reverse_vertical", value: "${!t.reverse_vertical}" })
+            }
+            setting(mut v, "rh", "Reverse left and right", "") { mut v =>
+                switch(mut v, "switch", "Reverse left and right", t.reverse_horizontal, .Set { path: "scroll.trackpad.reverse_horizontal", value: "${!t.reverse_horizontal}" })
+            }
+            setting(mut v, "speed", "Speed", "") { mut v =>
+                slider(mut v, "speed", t.speed, ui.kit.SliderSpec { min: 0.1, max: 4.0, step: 0.1, width: 120.0 }, "${decimal(t.speed, 10)}×") { x =>
+                    .Set { path: "scroll.trackpad.speed", value: decimal(x.to_f64(), 10) }
+                }
+            }
+        }
+    }
+    v.col("apps", ui.Box { h: .Fixed { pt: 196.0 }, gap: 6.0 }) { mut v =>
+        v.row("head", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            stamp(mut v, "title", "APPS WITH THEIR OWN LINES PER NOTCH", 11.0, bone(), black(), 23)
+            v.space()
+            button(mut v, "add", "Add an app", .Pick(.AppLines))
+        }
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            for i in 0..s.config.apps.len() {
+                let a = s.config.apps[i]
+                v.row_ix(i, ui.Box { gap: 14.0, align: .Center, h: .Fixed { pt: 40.0 } }) { mut v =>
+                    words(mut v, "name", a.bundle, 13.0, bone())
+                    lines(mut v, a.lines, 0, app_path(a.bundle))
+                    symbol_button(mut v, "remove", "trash", "Remove", true, .RemoveApp(a.bundle.clone()))
+                }
+            }
+        }
+    }
+}
+
+/// Zero lines means macOS decides.
+priv fn lines(mut v: ui.View<Msg>, now: i64, least: i64, path: str) {
+    slider(mut v, "lines", now.to_f64(), ui.kit.SliderSpec { min: least.to_f32(), max: 20.0, step: 1.0, width: 120.0 }, if now == 0 { "macOS" } else { "$now" }) { x =>
+        .Set { path: path.clone(), value: "${(x + 0.5).to_i64()}" }
+    }
+}
+
+// Mouse
+
+priv const WHEELS: [str; 3] = ["Notched", "Automatic", "Leave as is"]
+priv const WHEEL_VALUES: [str; 3] = ["\"ratchet\"", "15", "\"keep\""]
+
+priv fn wheel_choices(mut v: ui.View<Msg>, now: u64) {
+    v.row("choice", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+        for i in 0..3 { wheel_choice(mut v, i, i == now) }
+    }
+}
+
+priv fn wheel_choice(mut v: ui.View<Msg>, i: u64, here: bool) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(12.0, 7.0), radius: 3.0, font: ui.Font.sized(12.0, ui.FACE_MEDIUM)
+        bg: .Some(if here { red() } else { panel_color() }), hover_bg: .Some(if here { red() } else { raised() })
+        color: .Some(if here { black() } else { bone() })
+    })
+    v.button_box(WHEELS[i], WHEELS[i], .Hug, .Hug, style, .Set { path: "mouse.smart_shift", value: WHEEL_VALUES[i].clone() })
+    v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+}
+
+priv fn mouse_page(s: State, mut v: ui.View<Msg>) {
+    v.col("mouse-page", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+        let dpi = s.config.dpi
+        setting(mut v, "set-dpi", "Set the pointer speed", "Off leaves whatever the mouse remembers.") { mut v =>
+            switch(mut v, "switch", "Set the pointer speed", dpi is .Some(_), .Set { path: "mouse.dpi", value: if dpi is .Some(_) { "\"keep\"" } else { "1000" } })
+        }
+        if dpi is .Some(d) {
+            setting(mut v, "dpi", "Pointer speed", "In dots per inch.") { mut v =>
+                slider(mut v, "dpi", d.to_f64(), ui.kit.SliderSpec { min: 200.0, max: 8000.0, step: 50.0, width: 260.0 }, "$d dpi") { x =>
+                    .Set { path: "mouse.dpi", value: "${(x + 0.5).to_i64()}" }
+                }
+            }
+        }
+        let wheel: u64 = match s.config.smart_shift {
+            .Some(n) => if n == 0 { 0 } else { 1 }
+            .None => 2
+        }
+        setting(mut v, "wheel", "Wheel", "Automatic spins free when you flick it.") { mut v =>
+            wheel_choices(mut v, wheel)
+        }
+        if s.config.smart_shift is .Some(n) && n > 0 {
+            setting(mut v, "shift", "Flick needed", "Lower lets go sooner.") { mut v =>
+                slider(mut v, "shift", n.to_f64(), ui.kit.SliderSpec { min: 1.0, max: 50.0, step: 1.0, width: 260.0 }, "$n") { x =>
+                    .Set { path: "mouse.smart_shift", value: "${(x + 0.5).to_i64()}" }
+                }
+            }
+        }
+        setting(mut v, "hold", "Long press", "How long until a press counts as a hold.") { mut v =>
+            slider(mut v, "hold", s.config.hold_ms.to_f64(), ui.kit.SliderSpec { min: 100.0, max: 1000.0, step: 10.0, width: 260.0 }, "${s.config.hold_ms} ms") { x =>
+                .Set { path: "gestures.hold_ms", value: "${(x + 0.5).to_i64()}" }
+            }
+        }
+        setting(mut v, "swipe", "Swipe length", "How far the mouse moves before it's a swipe.") { mut v =>
+            slider(mut v, "swipe", s.config.threshold, ui.kit.SliderSpec { min: 10.0, max: 200.0, step: 5.0, width: 260.0 }, "${(s.config.threshold + 0.5).to_i64()}") { x =>
+                .Set { path: "gestures.threshold", value: "${(x + 0.5).to_i64()}" }
+            }
+        }
+        setting(mut v, "icon", "Icon in the menu bar", "Without it, open Chouse again to get back here.") { mut v =>
+            let on = s.config.menu_bar
+            switch(mut v, "switch", "Icon in the menu bar", on, .Set { path: "app.menu_bar", value: "${!on}" })
+        }
+    }
+}

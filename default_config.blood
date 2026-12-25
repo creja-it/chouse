@@ -4,6 +4,9 @@ namespace chouse
 pub const DEFAULT_CONFIG: str = """
     # Chouse. Saved changes apply immediately; `chouse check` explains mistakes.
 
+    [app]
+    menu_bar = true         # the icon in the menu bar
+
     [scroll.mouse]
     reverse_vertical = true
     reverse_horizontal = true

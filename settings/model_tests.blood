@@ -1,0 +1,96 @@
+namespace chouse.settings
+
+priv fn open(text: str) -> State fails { chouse.ConfigError } {
+    let s = State { config: chouse.parse_config("")? }
+    s.take_in(text.clone())
+    s
+}
+
+test "a change keeps the comments and touches one value" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    assert s.change(.Set { path: "scroll.mouse.lines", value: "5" })
+    assert s.config.mouse.lines == 5
+    assert s.text == chouse.DEFAULT_CONFIG.replace("lines = 2 ", "lines = 5 ")
+    assert !s.change(.Set { path: "scroll.mouse.lines", value: "5" })
+}
+
+test "a refused change leaves everything as it was" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    assert !s.change(.Set { path: "mouse.dpi", value: "9" })
+    assert s.text == chouse.DEFAULT_CONFIG && s.config.dpi == .Some(1000)
+    assert s.notice.contains("mouse.dpi")
+}
+
+test "a native button keeps its press when it gets a gesture" {
+    let s = open("")?
+    s.picker = .Some(Picker { target: .Gesture { button: 3, gesture: 3 } })
+    assert s.change(.Choose("key:cmd+t"))
+    assert s.config.buttons[3] is .Some(b) && b.tap == chouse.Action.Click(3) && chouse.action_text(b.up) == "key:cmd+t"
+    assert s.picker is .None
+}
+
+test "the notes above a button stay when it's given back" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    let had = s.text.split("\n")
+    assert s.change(.Handle { button: 0, on: false })
+    for line in had { if line.starts_with("#") { assert s.text.contains(line) } }
+    let plain = open("[buttons.back]\ntap = \"back\"\n\n# mine\n[buttons.thumb]\ntap = \"mute\"\n")?
+    assert plain.change(.Handle { button: 0, on: false }) && plain.text.contains("# mine") && plain.config.buttons[3] is .Some(_)
+}
+
+test "a button given back to macOS comes back as it was" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    let before = s.config.buttons[0].clone()
+    assert s.change(.Handle { button: 0, on: false }) && s.config.buttons[0] is .None
+    assert s.change(.Handle { button: 0, on: true }) && s.config.buttons[0] == before
+}
+
+test "slots are added, named after their action, moved and removed" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    assert s.change(.AddSlot) && s.config.slots.len() == 9 && s.slot == .Some(8)
+    s.picker = .Some(Picker { target: .Slot { index: 8 } })
+    assert s.change(.Choose("app:Notes")) && s.config.slots[8].label == "Notes"
+    assert s.change(.MoveSlot { from: 8, to: 0 })
+    assert s.config.slots[0].label == "Notes" && s.config.slots[8].label == "Mission Control"
+    assert s.change(.RemoveSlot(0)) && s.config.slots.len() == 8 && s.config.slots[0].label == "Copy"
+    let empty = open("")?
+    assert empty.change(.AddSlot) && empty.config.slots.len() == 2
+}
+
+test "a slot with a label of its own keeps it" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    s.picker = .Some(Picker { target: .Slot { index: 1 } })
+    assert s.change(.Choose("mute")) && s.config.slots[1].label == "Copy"
+}
+
+test "apps with scrolling of their own" {
+    let s = open("")?
+    s.picker = .Some(Picker { target: .AppLines })
+    assert s.change(.Choose("com.apple.Safari")) && s.config.apps[0].lines == 2
+    assert s.change(.Set { path: app_path("com.apple.Safari"), value: "9" }) && s.config.apps[0].lines == 9
+    assert s.change(.RemoveApp("com.apple.Safari")) && s.config.apps.is_empty()
+}
+
+test "colours" {
+    let s = open(chouse.DEFAULT_CONFIG)?
+    assert s.colors[0] == "#DC1F3A"
+    assert !s.change(.Color { which: 0, text: "#1F4F" }) && s.colors[0] == "#1F4F"
+    assert s.change(.Color { which: 0, text: "#1f4fd1" }) && s.colors[0] == "#1f4fd1"
+    assert s.change(.Colors(0)) && s.colors[0] == "#DC1F3A"
+}
+
+test "a broken file is explained and left alone" {
+    let s = open("[mouse]\ndip = 1")?
+    assert s.broken is .Some(why) && why.contains("dip")
+    s.take_in("[mouse]\ndpi = 800")
+    assert s.broken is .None && s.config.dpi == .Some(800)
+}
+
+test "keys" {
+    assert pressed(.Char { ch: '4' }, ui.Mods { cmd: true, shift: true }) is .Some(k) && keys_title(k) == "⇧⌘4"
+    assert pressed(.Left, ui.Mods { ctrl: true }) is .Some(k) && chouse.keys_text(k) == "ctrl+left"
+    assert pressed(.F { n: 5 }, ui.Mods {}) is .Some(k) && keys_title(k) == "F5"
+    assert pressed(.Char { ch: 0xF2 }, ui.Mods { cmd: true }) is .None
+    assert app_action("/Applications/Safari.app") == "app:Safari"
+    assert app_action("/Applications/draw.io.app") == "app:/Applications/draw.io.app"
+}

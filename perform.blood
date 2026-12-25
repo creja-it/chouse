@@ -69,7 +69,7 @@ priv fn click(button: u64) needs { Cf, Cg } {
 }
 
 /// Starts a program and doesn't wait: the shell returns as soon as it's in the background.
-priv fn launch(argv: Vec<str>) needs { std.sys.Process, std.sys.Stdio } {
+pub fn launch(argv: Vec<str>) needs { std.sys.Process, std.sys.Stdio } {
     let cmd = std.sys.command("/bin/sh")
     cmd.args = ["-c", "\"$@\" >/dev/null 2>&1 &", "sh"]
     for a in argv { cmd.args.push(a.clone()) }
