@@ -264,7 +264,7 @@ pub fn pressed(key: ui.KeyIn, mods: ui.Mods) -> Option<chouse.KeyCombo> {
             '`' => "grave"
             _ => if ch > 32 && ch < 127 { std.text.from_utf8([ch.to_u8()]) ?? "" } else { "" }
         }
-        .Hotkey { .. } => ""
+        .Insert | .Hotkey { .. } => ""
     }
     let text = ""
     if mods.ctrl { text.push("ctrl+") }

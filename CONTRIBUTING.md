@@ -12,7 +12,7 @@ Unifying receiver, tell us how it goes, even if it just works. The
 ## Set up
 
 You need macOS 15+ on Apple Silicon, the Xcode Command Line Tools and
-[Blood](https://github.com/anomalyco/blood#get-started) 0.0.22.
+[Blood](https://github.com/anomalyco/blood#get-started) 0.0.23.
 
 ```sh
 blood pkg fetch    # once
