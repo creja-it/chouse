@@ -136,7 +136,7 @@ pub fn Gesture.cancel(mut g: Gesture) -> Option<Out> {
 /// Slot 0 is at the top, then clockwise; `y` grows downwards.
 pub fn slot_at(x: f64, y: f64, count: u64) -> Option<u64> {
     if count == 0 || std.f64.hypot(x, y) < RING_DEAD_ZONE { return .None }
-    let turn = std.f64.atan2(x, 0.0 - y) / 6.283185307179586
+    let turn = std.f64.atan2(x, 0.0 - y) / TAU
     let n = count.to_i64()
     let i = std.f64.round(turn * count.to_f64()).to_i64()
     .Some(((i + n) % n).to_u64())

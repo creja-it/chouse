@@ -1,0 +1,13 @@
+/// Points and rectangles, laid out like `CGPoint` and `CGRect` so they can be handed to macOS as they are.
+namespace chouse
+
+/// A full turn, in radians.
+pub const TAU: f64 = 6.283185307179586
+
+@derive(Copy)
+@repr(C)
+pub struct Point { pub x: f64, pub y: f64 }
+
+@derive(Copy)
+@repr(C)
+pub struct Rect { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }

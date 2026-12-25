@@ -172,9 +172,3 @@ pub fn Devices.deadline(d: Devices) -> Option<u64> {
 }
 
 pub fn Devices.count(d: Devices) -> u64 { d.open.len() }
-
-pub fn sooner(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    let .Some(x) = a else { return b }
-    let .Some(y) = b else { return a }
-    .Some(std.num.min(x, y))
-}

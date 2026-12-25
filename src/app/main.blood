@@ -1,0 +1,44 @@
+/// Chouse: the parts of Logi Options+ worth keeping, in one small background process.
+namespace chouse
+
+pub const VERSION: str = "0.1.0"
+
+priv const USAGE: str = """
+    usage: chouse [command]
+
+      (none)       run the agent
+      settings     open the settings window
+      check        validate the configuration
+      doctor       show permissions, devices and conflicting programs
+      ring         show the ring for a few seconds
+      do ACTION    perform one action, e.g. chouse do key:cmd+c
+      config       print the default configuration
+      version
+
+    """
+
+/// Everything the program may touch besides `Mac`. There is no network here, and the package's `caps`
+/// make the compiler refuse one.
+priv bundle System = { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Clock.Live }
+
+priv fn now_ms() -> u64 { std.perf.now_ns() / 1000000 }
+
+priv fn say(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("chouse: $s") }
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { System, std.Unsafe, Mac } {
+        let args = std.os.args()
+        let command = if args.len() > 0 { args[0].clone() } else { "" }
+        match command {
+            "" => run_agent()
+            "settings" => if open_settings() { 0 } else { 1 }
+            "check" => check_config()
+            "doctor" => doctor()
+            "ring" => preview_ring()
+            "do" => do_action(if args.len() > 1 { args[1].clone() } else { "" })
+            "config" => { std.sys.Stdio.write_out(DEFAULT_CONFIG)?; 0 }
+            "version" | "--version" => { std.sys.Stdio.write_out("chouse $VERSION\n")?; 0 }
+            _ => { std.sys.Stdio.eprintln(USAGE); 2 }
+        }
+    }
+}

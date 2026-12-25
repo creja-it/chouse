@@ -5,6 +5,8 @@
 **Mouse Manipulation, written in Blood.**
 
 [![CI](https://github.com/creja-it/chouse/actions/workflows/ci.yml/badge.svg)](https://github.com/creja-it/chouse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-DC1F3A)](LICENSE)
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-0A0A0A)
 
 <img src="assets/ring.png" width="720" alt="The action ring in red ink on black and in blue ink on paper, with a drop on the chosen icon">
 
@@ -19,8 +21,8 @@ process, written entirely in [Blood](https://github.com/anomalyco/blood).
   values.
 - **Settings window.** Everything above, by clicking. Open it from the icon in the menu bar.
 - **Quiet.** About 12 MB of memory with the menu bar icon, 2 MB without it, and more once the
-  ring has been opened. It sleeps until something happens, and never polls. It has no network access: the package doesn't declare it,
-  so the compiler refuses it.
+  ring has been opened. It sleeps until something happens, and never polls. It has no network
+  access: the package doesn't declare it, so the compiler refuses it.
 
 > [!WARNING]
 > Early days, on a pre-alpha language. Developed with an MX Master 3S. It connects over Bluetooth;
@@ -103,8 +105,9 @@ icons = "#111827"
 | `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
 | `none`, `ring` (only for `hold`) | |
 
-`chouse settings` opens the window, `check` validates the file, `ring` previews the ring, `do ACTION` tries an action and
-`doctor` looks for permissions, mice and conflicting programs. The binary is
+`chouse settings` opens the window, `check` validates the file, `ring` previews the ring,
+`do ACTION` tries an action and `doctor` looks for permissions, mice and conflicting programs. The
+binary is
 `/Applications/Chouse.app/Contents/MacOS/chouse`.
 
 ## How it works
@@ -113,15 +116,22 @@ Buttons speak HID++ 2.0: Chouse asks the mouse to send its buttons, and the move
 down, to software, so the pointer stays still during a gesture. An event tap rewrites scroll events.
 C callbacks only queue, and one loop owns all the state.
 
-| File | |
-|---|---|
-| `gesture.blood` `hidpp.blood` `ink.blood` `scroll.blood` `config.blood` `action.blood` | pure logic, tested |
-| `mac.blood` | every macOS binding |
-| `tap.blood` `devices.blood` `ring.blood` `menu_bar.blood` `perform.blood` `main.blood` | the program |
-| `settings/` | the settings window, a package of its own: only it links Blood's `ui` |
+```text
+src/core     pure logic, tested: gestures, HID++, configuration, shapes
+src/macos    everything that talks to macOS
+src/app      command line and agent loop
+settings     the settings window, a program of its own: only it links Blood's `ui`
+```
 
-Run `blood test`. `blood lint` calls a few functions unused because it doesn't follow C callbacks.
+More in [docs/architecture.md](docs/architecture.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.
+## Contributing
 
-[MIT](LICENSE), by [Creja](https://creja.it). Not affiliated with Logitech.
+Reports from other mice and receivers are the most useful thing you can send.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the house rules, and
+[CHANGELOG.md](CHANGELOG.md) what changed. Security problems go [here](SECURITY.md).
+
+## License
+
+Made by [Lucio Cocorullo](https://github.com/luciococorullo) at [Creja](https://creja.it).
+[MIT licensed](LICENSE). Not affiliated with Logitech.

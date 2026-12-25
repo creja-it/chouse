@@ -1,0 +1,9 @@
+/// Deadlines are optional: `.None` means there is nothing to wait for.
+namespace chouse
+
+/// The earlier of two deadlines.
+pub fn sooner(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    let .Some(x) = a else { return b }
+    let .Some(y) = b else { return a }
+    .Some(std.num.min(x, y))
+}

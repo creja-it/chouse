@@ -1,5 +1,5 @@
 /// The optional icon in the menu bar. AppKit calls back into one small object that only notes what
-/// was chosen; the loop in `main.blood` picks it up.
+/// was chosen; the loop in `agent.blood` picks it up.
 namespace chouse
 
 pub enum MenuChoice { Settings, Quit }

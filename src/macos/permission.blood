@@ -1,0 +1,10 @@
+/// The Accessibility permission.
+namespace chouse
+
+/// Whether macOS granted it; `prompt` also shows the system dialog.
+priv fn trusted(prompt: bool) -> bool needs { Cf, Cg } {
+    let value = if prompt { "true" } else { "false" }
+    let options = cf_plist("<plist version=\"1.0\"><dict><key>AXTrustedCheckOptionPrompt</key><$value/></dict></plist>")
+    defer Cf.release(options)
+    Cg.trusted(options) != 0
+}

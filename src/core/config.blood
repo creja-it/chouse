@@ -1,0 +1,94 @@
+/// What the configuration says, and how the rest of the program reads it.
+namespace chouse
+
+@derive(Copy, Eq, Show)
+pub struct MouseScroll {
+    pub reverse_vertical: bool = true
+    pub reverse_horizontal: bool = true
+    /// Per notch; 0 keeps macOS acceleration.
+    pub lines: i64 = 2
+    pub horizontal_speed: f64 = 3.0
+}
+
+@derive(Copy, Eq, Show)
+pub struct TrackpadScroll {
+    pub reverse_vertical: bool = false
+    pub reverse_horizontal: bool = false
+    pub speed: f64 = 1.0
+}
+
+@derive(Eq, Show)
+pub struct AppLines { pub bundle: str, pub lines: i64 }
+
+@derive(Eq, Show)
+pub struct Button {
+    pub tap: Action = Action.Nothing
+    pub left: Action = Action.Nothing
+    pub right: Action = Action.Nothing
+    pub up: Action = Action.Nothing
+    pub down: Action = Action.Nothing
+    pub hold: Action = Action.Nothing
+}
+
+@derive(Copy, Eq, Show)
+pub struct Rgb { pub r: f64, pub g: f64, pub b: f64 }
+
+@derive(Eq, Show)
+pub struct Slot { pub label: str, pub icon: str, pub action: Action }
+
+@derive(Copy, Eq, Show)
+pub struct RingStyle {
+    pub accent: Rgb
+    pub background: Rgb
+    pub icons: Rgb
+    pub opacity: f64 = 0.96
+    pub radius: f64 = 105.0
+}
+
+@derive(Eq, Show)
+pub struct Config {
+    /// The icon in the menu bar.
+    pub menu_bar: bool
+    pub mouse: MouseScroll
+    pub apps: Vec<AppLines>
+    pub trackpad: TrackpadScroll
+    pub dpi: Option<u64>
+    pub smart_shift: Option<u64>
+    pub hold_ms: u64
+    pub threshold: f64
+    /// In `BUTTON_CIDS` order; `.None` stays native.
+    pub buttons: Vec<Option<Button>>
+    pub ring: RingStyle
+    pub slots: Vec<Slot>
+}
+
+/// What a file that says nothing means.
+priv fn base_config() -> Config {
+    Config {
+        menu_bar: true, mouse: MouseScroll {}, apps: [], trackpad: TrackpadScroll {}, dpi: .None, smart_shift: .None,
+        hold_ms: 250, threshold: 40.0, buttons: [.None, .None, .None, .None, .None],
+        ring: RingStyle {
+            accent: rgb8(0xDC, 0x1F, 0x3A), background: rgb8(0x0A, 0x0A, 0x0A), icons: rgb8(0xF2, 0xF2, 0xF2),
+        },
+        slots: [],
+    }
+}
+
+pub fn Config.gesture(c: Config, button: u64) -> GestureOptions {
+    let none = GestureOptions { hold_ms: c.hold_ms, threshold: c.threshold, slots: c.slots.len() }
+    let .Some(b) = c.buttons[button] else { return none }
+    let hold: Hold = if b.hold == Action.Ring { .Ring } else if b.hold == Action.Nothing { .Nothing } else { .Action }
+    let off = Action.Nothing
+    GestureOptions { hold, swipes: b.left != off || b.right != off || b.up != off || b.down != off, ..none }
+}
+
+pub fn Config.device(c: Config) -> DeviceSetup {
+    let flags: [u8; 5] = [0, 0, 0, 0, 0]
+    for i in 0..BUTTON_COUNT {
+        let g = c.gesture(i)
+        flags[i] = if c.buttons[i] is .None { KEEP_NATIVE } else if g.swipes || g.hold == Hold.Ring { DIVERT_WITH_MOVES } else { DIVERT }
+    }
+    DeviceSetup { button_flags: flags, dpi: c.dpi, smart_shift: c.smart_shift }
+}
+
+priv fn rgb8(r: u64, g: u64, b: u64) -> Rgb { Rgb { r: r.to_f64() / 255.0, g: g.to_f64() / 255.0, b: b.to_f64() / 255.0 } }

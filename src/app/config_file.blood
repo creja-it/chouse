@@ -1,0 +1,47 @@
+/// The configuration file: where it is, reading it and noticing when it is saved.
+namespace chouse
+
+pub fn config_path() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.config"
+    "$base/chouse/config.toml"
+}
+
+/// The configuration text, writing the default file first if there is none.
+pub fn load_text(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(path)? {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+        std.sys.write_text(path, DEFAULT_CONFIG)?
+    }
+    std.sys.Fs.read_text(path)?
+}
+
+/// `.None` after explaining why.
+priv fn load_config(path: str) -> Option<Config> needs { std.sys.Fs, std.sys.Stdio } {
+    try { .Some(parse_config(load_text(path)?)?) } catch {
+        ConfigError { msg } => { say("$path: $msg"); .None }
+        std.sys.IoError { .. } | std.Malformed { .. } => { say("can't read $path"); .None }
+    }
+}
+
+@c_fn("chouse_file")
+priv fn on_file(_stream: u64, changed: u64, _count: u64, _paths: u64, _flags: u64, _ids: u64) {
+    provide { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(changed).write(1) }
+}
+
+/// Sets the returned flag whenever something changes next to `path`.
+priv fn watch_config(path: str) -> std.ffi.MutPtr<u64> needs { std.Unsafe, std.sys.Fs, Cf, Fse, Callbacks } {
+    let flag = Cf.calloc(1, 8)
+    let context = Cf.calloc(1, std.mem.size_of<FseContext>())
+    std.ffi.MutPtr.from_raw<FseContext>(context).write(FseContext { version: 0, info: flag, retain: 0, release: 0, describe: 0 })
+    // Follows a symlink into a dotfiles folder.
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    let dir = std.path.parent(real) ?? "/"
+    let paths = cf_plist("<plist version=\"1.0\"><array><string>${xml(dir)}</string></array></plist>")
+    let stream = Fse.create(0, Callbacks.file(), std.ffi.Ptr.from_raw<FseContext>(context), paths, std.u64.MAX, 0.2, 0)
+    Cf.release(paths)
+    Fse.set_queue(stream, Fse.main_queue())
+    let _ = Fse.start(stream)
+    std.ffi.MutPtr.from_raw<u64>(flag)
+}
+
+priv fn xml(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;") }
