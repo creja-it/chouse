@@ -1,24 +1,46 @@
 name: CI
+# Linux only: hosted macOS runners can take ten minutes just to start. macos.yml builds the real app.
 on:
   push:
     branches: [main]
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
-  test:
-    runs-on: macos-15
-    timeout-minutes: 20
+  blood:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: check
+            run: |
+              if grep -rn 'needs {' src/core; then echo "src/core must stay pure"; exit 1; fi
+              blood check
+          - name: test
+            run: blood test
+          # These compile for macOS without linking. They also catch symbols missing from
+          # package.blood, which `blood check` doesn't.
+          - name: compile the agent for macOS
+            run: blood build chouse.main --emit ir --target aarch64-apple-darwin -o "$RUNNER_TEMP/chouse.ll"
+          - name: compile the settings for macOS
+            run: blood build chouse.settings.main --emit ir --target aarch64-apple-darwin -o "$RUNNER_TEMP/settings.ll"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/blood/pkgs
+          key: blood-pkgs-${{ hashFiles('package.lock') }}
       - name: Install Blood
         run: |
           curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh
-          sh "$RUNNER_TEMP/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version 0.0.22
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - name: Core stays pure
-        run: "! grep -rn 'needs {' src/core"
       - run: blood pkg fetch
-      - run: blood check
-      - run: blood test
-      - run: sh scripts/bundle.sh
+      - name: Run
+        run: ${{ matrix.run }}
