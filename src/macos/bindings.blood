@@ -31,7 +31,7 @@ pub extern service Cf {
 }
 
 pub extern service Cg {
-    fn tap_create(place: u32, at: u32, options: u32, mask: u64, cb: std.ffi.CFn<fn(u64, u32, Obj, u64) -> Obj>, ctx: u64) -> Obj = "CGEventTapCreate"
+    fn tap_create(place: u32, at: u32, options: u32, mask: u64, cb: std.ffi.CFn<fn(u64, u32, Obj, u64) -> Obj>, ctx: u64) -> Option<Obj> = "CGEventTapCreate"
     fn tap_enable(port: Obj, on: u8) = "CGEventTapEnable"
     fn get_int(e: Obj, field: u32) -> i64 = "CGEventGetIntegerValueField"
     fn set_int(e: Obj, field: u32, v: i64) = "CGEventSetIntegerValueField"

@@ -90,8 +90,7 @@ pub struct Tap { priv state: u64 }
 /// `.None` without the Accessibility permission.
 pub fn Tap.open(c: Config) -> Option<Tap> needs { std.Unsafe, Cf, Cg, Callbacks } {
     let state = Cf.calloc(1, std.mem.size_of<TapState>())
-    let port = Cg.tap_create(1, 0, 0, 1u64 << SCROLL, Callbacks.tap(), state)
-    if port.raw == 0 {
+    let .Some(port) = Cg.tap_create(1, 0, 0, 1u64 << SCROLL, Callbacks.tap(), state) else {
         Cf.free(state)
         return .None
     }

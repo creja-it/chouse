@@ -8,6 +8,7 @@ What changes for people who use Chouse. The format follows
 - A settings window, which keeps the comments in your configuration file.
 - An optional icon in the menu bar: `menu_bar` under `[app]`.
 - Quitting from the menu gives the buttons back to macOS.
+- Fixed: without the Accessibility permission, Chouse crashed over and over instead of waiting for it.
 
 ## 0.1.0 - 2026-12-25
 
