@@ -1,0 +1,37 @@
+name: macOS app
+# Links, bundles and signs the app on a real Mac. Not on pull requests, because the wait for a runner
+# is long: start it by hand from the Actions tab when a branch needs it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BLOOD_VERSION: 0.0.22
+jobs:
+  bundle:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/blood/pkgs
+          key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
+      - name: Install Blood
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://github.com/anomalyco/blood/raw/v${BLOOD_VERSION}/tools/install/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Fetch packages
+        run: blood pkg fetch
+      - name: Test
+        run: blood test
+      - name: Bundle
+        run: sh scripts/bundle.sh

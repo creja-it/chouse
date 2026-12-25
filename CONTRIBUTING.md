@@ -58,6 +58,8 @@ action or a configuration key.
   `feat: add a double tap`. We mostly use `feat`, `fix`, `docs`, `refactor`, `test`, `ci` and `chore`.
 - `blood check` and `blood test` pass. `blood lint` calls a few functions unused because it doesn't
   follow C callbacks; don't add other warnings.
+- CI runs on Linux and doesn't link the app. If you touch the bindings, `package.blood` or
+  `scripts/bundle.sh`, run `sh scripts/bundle.sh` on your Mac too.
 - Say which mouse and connection you tried it on. Tests can't press a real button.
 - If users will notice, add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 

@@ -1,24 +1,75 @@
 name: CI
+# Linux only: hosted macOS runners can take ten minutes just to start. macos.yml builds the real app.
 on:
   push:
     branches: [main]
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+env:
+  BLOOD_VERSION: 0.0.22
 jobs:
-  test:
-    runs-on: macos-15
-    timeout-minutes: 20
+  check:
+    name: check and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/blood/pkgs
+          key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
       - name: Install Blood
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh
-          sh "$RUNNER_TEMP/install.sh"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://github.com/anomalyco/blood/raw/v${BLOOD_VERSION}/tools/install/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Fetch packages
+        run: blood pkg fetch
       - name: Core stays pure
-        run: "! grep -rn 'needs {' src/core"
-      - run: blood pkg fetch
-      - run: blood check
-      - run: blood test
-      - run: sh scripts/bundle.sh
+        run: |
+          if grep -rnE 'needs[[:space:]]*\{' src/core; then
+            echo "src/core must stay pure"
+            exit 1
+          fi
+      - name: Check
+        run: blood check
+      - name: Test
+        run: blood test
+
+  macos-ir:
+    name: compile for macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/blood/pkgs
+          key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
+      # Cross-compiling from Linux re-proves the stdlib for macOS; caching k2-std avoids ~10s of
+      # repeated work per run and holds only toolchain stdlib proofs, never project code.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/blood/k2-std
+          key: blood-std-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-aarch64-apple-darwin
+      - name: Install Blood
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://github.com/anomalyco/blood/raw/v${BLOOD_VERSION}/tools/install/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Fetch packages
+        run: blood pkg fetch
+      # Compile for macOS without linking. Also catches C symbols missing from package.blood,
+      # which `blood check` doesn't.
+      - name: Compile agent for macOS
+        run: blood build chouse.main --emit ir --target aarch64-apple-darwin -o "$RUNNER_TEMP/chouse.ll"
+      - name: Compile settings for macOS
+        run: blood build chouse.settings.main --emit ir --target aarch64-apple-darwin -o "$RUNNER_TEMP/settings.ll"
