@@ -1,0 +1,28 @@
+namespace chouse.settings
+
+priv fn sheet() -> ui.Id { ui.key("root").child("picker").child("middle").child("sheet") }
+
+test "choosing an action by clicking" {
+    let s = State { config: chouse.parse_config("")? }
+    s.take_in(chouse.DEFAULT_CONFIG.clone())
+    s.picker = .Some(Picker { target: .Gesture { button: 0, gesture: 1 } })
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: sheet().child("grid").index(3).child("mute") }, draw) { mut s, move m, move c => let _ = s.change(m); move c }
+    assert s.config.buttons[0] is .Some(b) && b.left == chouse.Action.Media(7)
+}
+
+test "the recorder hears the keys once it has the focus" {
+    let s = State { config: chouse.parse_config("")? }
+    s.picker = .Some(Picker { target: .Gesture { button: 0, gesture: 1 }, tool: .Keys })
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Focus { id: recorder() }, draw) { mut _s, move _m, move c => move c }
+    w.input_with(mut s, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } }, draw) { mut s, move m, move c =>
+        if m is .Draft(t) { s.picker = .Some(Picker { target: .AppLines, draft: t.clone() }) }
+        move c
+    }
+    assert s.picker is .Some(p) && p.draft == "cmd+k"
+}

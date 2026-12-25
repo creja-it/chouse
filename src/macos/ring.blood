@@ -13,9 +13,6 @@ pub struct RingView {
     priv selected: Option<u64>
 }
 
-/// Radius of the drop behind the chosen icon.
-priv const DROP: f64 = 25.0
-priv const MARGIN: f64 = 18.0
 priv const ICON: f64 = 50.0
 priv const ROW: f64 = 20.0
 
@@ -132,9 +129,6 @@ pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
     RingView { panel, size, drop, mark, stamp, rows, icons, selected: .None }
 }
 
-/// Clockwise from the top.
-priv fn angle(slot: u64, slots: u64) -> f64 { TAU * slot.to_f64() / slots.to_f64() }
-
 pub fn RingView.select(mut v: RingView, c: Config, slot: Option<u64>) needs { Cf, Cg, Ui } {
     let pool = Ui.pool_push()
     defer Ui.pool_pop(pool)
@@ -184,8 +178,5 @@ pub fn RingView.close(move v: RingView) needs { std.Unsafe, Cf, Ui } {
     defer Ui.pool_pop(pool)
     Ui.hide(panel, .None)
     Ui.release(panel)
-    // Nothing runs NSApplication's own loop: take what piled up for it.
-    let app = Ui.shared(Ui.application())
-    let mode = Cf.default_mode().read()
-    while Ui.next_event(app, std.u64.MAX, .None, mode, 1) is .Some(e) { Ui.send_event(app, e) }
+    drain_app_events()
 }

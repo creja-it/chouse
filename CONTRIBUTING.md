@@ -20,6 +20,7 @@ blood check        # types and ownership
 blood test
 blood build chouse.main -o chouse
 ./chouse ring      # preview the ring
+blood build chouse.settings.main -o chouse-settings
 ```
 
 Quit the installed Chouse before running your build as the agent, or it exits with "already running":
@@ -37,6 +38,7 @@ launchctl bootout gui/$(id -u)/it.creja.chouse
 | `src/core` | pure logic, with its tests alongside |
 | `src/macos` | everything that talks to macOS |
 | `src/app` | command line and agent loop |
+| `settings` | the settings window, a separate package |
 
 [docs/architecture.md](docs/architecture.md) explains how they fit together, and where to add an
 action or a configuration key.

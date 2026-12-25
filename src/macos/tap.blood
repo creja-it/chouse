@@ -96,7 +96,8 @@ pub fn Tap.open(c: Config) -> Option<Tap> needs { std.Unsafe, Cf, Cg, Callbacks 
         return .None
     }
     let source = Cf.port_source(0, port, 0)
-    Cf.add_source(Cf.run_loop(), source, Cf.default_mode().read())
+    // Common modes: scrolling goes on while a menu is open.
+    Cf.add_source(Cf.run_loop(), source, Cf.common_modes().read())
     Cf.release(source)
     let t = Tap { state }
     t.update { s => s.port = port }

@@ -5,7 +5,7 @@ namespace chouse
 @derive(Eq, Show)
 pub struct ConfigError { pub msg: str }
 
-priv const BUTTON_NAMES: [str; 5] = ["thumb", "wheel_mode", "middle", "back", "forward"]
+pub const BUTTON_NAMES: [str; 5] = ["thumb", "wheel_mode", "middle", "back", "forward"]
 
 pub fn parse_config(text: str) -> Config fails { ConfigError } {
     let doc = try { toml.parse(text)? } catch {
@@ -14,6 +14,12 @@ pub fn parse_config(text: str) -> Config fails { ConfigError } {
     let c = base_config()
     for e in table(doc, "the file")? {
         match e.key {
+            "app" => for f in table(e.value, "app")? {
+                match f.key {
+                    "menu_bar" => c.menu_bar = boolean(f.value, "app.menu_bar")?
+                    _ => unknown("app", f.key)?
+                }
+            }
             "scroll" => read_scroll(mut c, e.value)?
             "mouse" => read_mouse(mut c, e.value)?
             "gestures" => for f in table(e.value, "gestures")? {

@@ -1,6 +1,6 @@
 # Architecture
 
-Chouse is one process that sleeps until something happens. C callbacks only queue what they saw; one
+The agent is one process that sleeps until something happens. C callbacks only queue what they saw; one
 loop, in `src/app/agent.blood`, owns all the state and decides what to do.
 
 ```mermaid
@@ -22,8 +22,9 @@ flowchart LR
 | `src/core` | Decisions: gestures, the HID++ protocol, configuration, shapes. No side effects, tested. | nothing else |
 | `src/macos` | Everything that talks to macOS: bindings, devices, event tap, ring window, actions. | `core` |
 | `src/app` | The program: command line, configuration file, the agent loop. | `core`, `macos` |
+| `settings` | The settings window: a package and a program of its own. | `core`, `config_file` |
 
-All three share the `chouse` namespace, as Blood packages do, so the folders are a convention.
+The three in `src` share the `chouse` namespace, as Blood packages do, so the folders are a convention.
 Effects aren't: a Blood function that touches the outside world must say so with `needs`. No function
 in `src/core` does, and CI checks it.
 
@@ -49,6 +50,7 @@ in `src/core` does, and CI checks it.
 | `tap` | Rewrites scroll events. |
 | `ring` | The ring's window. |
 | `perform` | Carries out an `Action`. |
+| `menu_bar` | The optional icon in the menu bar. |
 | `permission` | The Accessibility permission. |
 
 ### `src/app`
@@ -57,8 +59,20 @@ in `src/core` does, and CI checks it.
 |---|---|
 | `main` | The command line. |
 | `agent` | The background process. |
-| `commands` | `check`, `doctor`, `ring` and `do`. |
+| `commands` | `settings`, `check`, `doctor`, `ring` and `do`. |
 | `config_file` | Finds, reads and watches `config.toml`. |
+
+### `settings`
+
+The window is a separate program because Blood's `ui` brings along Metal and more memory than the
+agent needs. The two never talk: the window edits `config.toml`, keeping its comments, and the agent
+notices that the file changed.
+
+| File | |
+|---|---|
+| `model` | What the window shows and how each choice edits the file. No side effects, tested. |
+| `pages`, `picker`, `widgets` | What it looks like. |
+| `main` | Opens the window, reads and writes the file. |
 
 ## Rules that keep it small
 
@@ -76,7 +90,7 @@ in `src/core` does, and CI checks it.
 `src/macos/perform.blood`, a row in the README.
 
 **A configuration key.** A field in `src/core/config.blood`, its reading and limits in
-`config_parser.blood`, a commented line in `default_config.blood`, a test, the README.
+`config_parser.blood`, a commented line in `default_config.blood`, a control in `settings`, a test, the README.
 
 **Another mouse.** If it speaks HID++ 2.0 it may already work: run `chouse doctor`. The control ids
 of the buttons are in `src/core/hidpp.blood`, and the devices looked for in `src/macos/devices.blood`.

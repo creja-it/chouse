@@ -25,6 +25,8 @@ priv fn only_copy() -> bool needs { Cf } {
 priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
     if !only_copy() {
         say("already running")
+        // Opened from the Finder or Spotlight, rather than by launchd at login.
+        if (std.sys.Env.var("XPC_SERVICE_NAME") ?? "").starts_with("application.") { let _ = open_settings() }
         return 0
     }
     let path = config_path()
@@ -41,6 +43,8 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
     let changed = watch_config(path)
     let agent = Agent { config, gesture: Gesture.new(), button: 0 }
     let ring: Vec<RingView> = []
+    let menu: Vec<MenuBar> = []
+    if agent.config.menu_bar { menu.push(MenuBar.open()) }
     let events: Vec<LinkEvent> = []
     say("$VERSION running")
     loop {
@@ -52,12 +56,20 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
         }
         // 1: no event source is left to wait for.
         if Cf.run(mode, wait, 1) == 1 { break }
+        // First: it may turn the run loop too, and queue reports for `devices`.
+        if menu.len() > 0 { drain_app_events() }
         now = now_ms()
         tap.resolve_app(agent.config)
         devices.drain(agent.config, now, mut events)
         for e in events { agent.handle(e, now, mut ring) }
         events.clear()
         if agent.gesture.tick(now) is .Some(out) { agent.react(out, mut ring) }
+        if menu.len() > 0 && menu[0].take() is .Some(choice) {
+            match choice {
+                .Settings => { let _ = open_settings() }
+                .Quit => { close_ring(mut ring); devices.give_back(agent.config); return 0 }
+            }
+        }
         if changed.read() != 0 {
             changed.write(0)
             if load_config(path) is .Some(fresh) && fresh != agent.config {
@@ -65,6 +77,11 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
                 agent.config = move fresh
                 tap.configure(agent.config)
                 devices.reconfigure(agent.config, now)
+                if menu.len() > 0 {
+                    menu[0].show(agent.config.menu_bar)
+                } else if agent.config.menu_bar {
+                    menu.push(MenuBar.open())
+                }
                 say("configuration reloaded")
             }
         }

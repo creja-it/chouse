@@ -2,17 +2,22 @@ Package {
     name: "chouse"
     version: "0.1.0"
     entry: "chouse.main"
-    toolchain: "0.0.22"
     caps: [.Fs, .Env, .Process, .Stdio, .Clock]
     deps: [Dep { name: "toml", source: .Blood }]
     ffi: Ffi {
         symbols: [
-            "calloc", "free", "getppid", "chouse_*", "_dispatch_main_q",
+            "calloc", "free",
+            "objc_allocateClassPair", "objc_registerClassPair", "class_addMethod", "class_createInstance",
+            "object_getIndexedIvars", "sel_registerName", "getppid", "chouse_*", "_dispatch_main_q",
             "CF*", "kCF*", "CG*", "IOHID*", "FSEventStream*", "AXIsProcessTrustedWithOptions",
             "CoreDockSendNotification", "objc_autoreleasePoolPush", "objc_autoreleasePoolPop",
+            "initWithData:", "setTemplate:", "setAccessibilityDescription:",
             "NSApplication", "NSPanel", "NSView", "NSImageView", "NSImage", "NSImageSymbolConfiguration",
             "NSTextField", "NSColor", "NSFont", "NSEvent", "NSRunningApplication",
-            "NSWorkspace", "CAShapeLayer", "CATransaction",
+            "NSWorkspace", "CAShapeLayer", "CATransaction", "NSObject", "NSStatusBar", "NSMenu", "NSMenuItem",
+            "systemStatusBar", "statusItemWithLength:", "setVisible:", "button", "setImage:", "setMenu:",
+            "initWithTitle:action:keyEquivalent:", "separatorItem", "addItem:", "setTarget:", "setTag:", "tag",
+            "setDelegate:", "finishLaunching",
             "sharedApplication", "setActivationPolicy:",
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:",
             "alloc", "init", "release", "initWithFrame:",

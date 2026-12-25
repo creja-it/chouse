@@ -1,0 +1,90 @@
+/// The optional icon in the menu bar. AppKit calls back into one small object that only notes what
+/// was chosen; the loop in `agent.blood` picks it up.
+namespace chouse
+
+pub enum MenuChoice { Settings, Quit }
+
+@derive(Copy)
+pub struct MenuBar { priv item: Obj, priv target: Obj }
+
+priv const SETTINGS: u64 = 1
+priv const QUIT: u64 = 2
+
+/// The drop of `assets/icon.svg` in one color, cut out where the wheel and the button line are.
+priv const LOGO: str = "<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='138 131 741 741'><path fill-rule='evenodd' d='M510 172L524 184L535 183L553 226L594 266L650 382L681 417L711 474L709 486L732 545L734 551L680 571L634 576L587 566L530 581L521 575L456 568L400 573L316 562L297 566L288 561L289 553L305 490L370 369L405 336L426 284L469 214L490 186L507 178ZM490 321L523 315L539 318L530 366L536 414L532 442L534 448L501 445L497 452L493 442L485 395L493 356L491 328ZM288 628L345 625L400 643L438 641L446 634L661 637L726 628L734 639L708 732L683 766L630 805L528 831L435 812L329 754L295 697L277 633Z'/></svg>"
+
+@c_fn("chouse_menu")
+priv fn on_menu(target: Obj, _selector: u64, sender: Obj) {
+    provide { std.Unsafe, Objc, Ui } {
+        std.ffi.MutPtr.from_raw<u64>(Objc.extra(target)).write(Ui.tag(sender).to_u64())
+    }
+}
+
+/// Opening the app again from the Finder or Spotlight asks for its settings.
+@c_fn("chouse_reopen")
+priv fn on_reopen(target: Obj, _selector: u64, _app: Obj, _visible: u8) -> u8 {
+    provide { std.Unsafe, Objc } { std.ffi.MutPtr.from_raw<u64>(Objc.extra(target)).write(SETTINGS) }
+    0
+}
+
+pub fn MenuBar.open() -> MenuBar needs { std.Unsafe, Cf, Callbacks, Objc, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let choose = Objc.selector(c"chouseMenu:")
+    let class = Objc.new_class(Ui.object(), c"ChouseMenuTarget", 0)
+    let _ = Objc.add_method(class, choose, Callbacks.menu(), c"v@:@")
+    let _ = Objc.add_answer(class, Objc.selector(c"applicationShouldHandleReopen:hasVisibleWindows:"), Callbacks.reopen(), c"c@:@c")
+    Objc.register(class)
+    let target = Objc.instance(class, 8)
+
+    let app = Ui.shared(Ui.application())
+    let _ = Ui.set_policy(app, 1)
+    Ui.set_delegate(app, target)
+    Ui.finish_launching(app)
+
+    // -2: as wide as it is tall.
+    let item = Cf.retain(Ui.status_item(Ui.system_bar(Ui.status_bar()), -2.0))
+    let data = Cf.data(0, std.bytes.of_str(LOGO))
+    let icon = Ui.init_image(Ui.alloc(Ui.image()), data)
+    Cf.release(data)
+    // A template takes the color of the menu bar.
+    Ui.set_template(icon, 1)
+    with_string("Chouse") { about => Ui.describe_image(icon, about) }
+    Ui.set_image(Ui.button(item), icon)
+    Ui.release(icon)
+    let menu = Ui.init(Ui.alloc(Ui.menu()))
+    add_choice(menu, "Settings…", ",", SETTINGS, target, choose)
+    Ui.add_item(menu, Ui.separator(Ui.menu_item()))
+    add_choice(menu, "Quit Chouse", "q", QUIT, target, choose)
+    Ui.set_menu(item, menu)
+    Ui.release(menu)
+    MenuBar { item, target }
+}
+
+priv fn add_choice(menu: Obj, title: str, key: str, tag: u64, target: Obj, choose: u64) needs { Cf, Ui } {
+    let i = with_string(title) { t => with_string(key) { k => Ui.init_item(Ui.alloc(Ui.menu_item()), t, choose, k) } }
+    Ui.set_target(i, target)
+    Ui.set_tag(i, tag.to_i64())
+    Ui.add_item(menu, i)
+    Ui.release(i)
+}
+
+pub fn MenuBar.show(m: MenuBar, on: bool) needs { Ui } { Ui.set_visible(m.item, if on { 1 } else { 0 }) }
+
+/// What was chosen since the last call.
+pub fn MenuBar.take(m: MenuBar) -> Option<MenuChoice> needs { std.Unsafe, Objc } {
+    let p = std.ffi.MutPtr.from_raw<u64>(Objc.extra(m.target))
+    let chosen = p.read()
+    if chosen == 0 { return .None }
+    p.write(0)
+    .Some(if chosen == QUIT { .Quit } else { .Settings })
+}
+
+/// Nothing runs NSApplication's own loop: hands it the events that piled up.
+pub fn drain_app_events() needs { std.Unsafe, Cf, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let app = Ui.shared(Ui.application())
+    let mode = Cf.default_mode().read()
+    while Ui.next_event(app, std.u64.MAX, .None, mode, 1) is .Some(e) { Ui.send_event(app, e) }
+}

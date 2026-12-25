@@ -1,6 +1,18 @@
 /// The commands that help set Chouse up, next to the agent itself.
 namespace chouse
 
+/// The window is a program of its own, inside this one's bundle, so that none of it stays in memory here.
+priv fn open_settings() -> bool needs { System } {
+    let here = std.sys.Process.self_path() ?? ""
+    let app = "${std.path.parent(here) ?? "."}/../Applications/Chouse Settings.app"
+    if !(std.sys.Fs.exists(app) ?? false) {
+        say("no settings window next to this build; sh scripts/bundle.sh makes one")
+        return false
+    }
+    launch(["/usr/bin/open", app])
+    true
+}
+
 priv fn check_config() -> u8 needs { System } {
     let path = config_path()
     if load_config(path) is .None { return 1 }

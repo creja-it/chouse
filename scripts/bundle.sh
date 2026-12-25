@@ -11,6 +11,10 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp assets/icon.icns "$app/Contents/Resources/"
 blood build chouse.main -o "$app/Contents/MacOS/chouse"
+settings="$app/Contents/Applications/Chouse Settings.app"
+mkdir -p "$settings/Contents/MacOS" "$settings/Contents/Resources"
+cp assets/icon.icns "$settings/Contents/Resources/"
+blood build chouse.settings.main -o "$settings/Contents/MacOS/chouse-settings"
 version=$("$app/Contents/MacOS/chouse" version | cut -d' ' -f2)
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,5 +32,21 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>LSUIElement</key><true/>
 </dict></plist>
 EOF
+cat > "$settings/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>it.creja.chouse.settings</string>
+<key>CFBundleName</key><string>Chouse Settings</string>
+<key>CFBundleExecutable</key><string>chouse-settings</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$version</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+EOF
+codesign --force --options runtime --sign "${CODESIGN_IDENTITY:--}" "$settings"
 codesign --force --options runtime --sign "${CODESIGN_IDENTITY:--}" "$app"
 echo "built $app"

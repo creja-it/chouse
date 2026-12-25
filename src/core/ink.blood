@@ -1,6 +1,14 @@
 /// Shapes with the uneven edge of a hand-inked stamp, and how a label is split over them. Pure.
 namespace chouse
 
+/// Radius of the drop behind the chosen icon.
+pub const DROP: f64 = 25.0
+/// Between the drops and the edge of the ring.
+pub const MARGIN: f64 = 18.0
+
+/// Where a slot is on the ring: clockwise from the top.
+pub fn angle(slot: u64, slots: u64) -> f64 { TAU * slot.to_f64() / slots.to_f64() }
+
 /// Repeatable value in -1..1 for a lattice point.
 priv fn hash(n: u64, seed: u64) -> f64 {
     let x = n * 2_654_435 + seed * 40_503 + 12_345

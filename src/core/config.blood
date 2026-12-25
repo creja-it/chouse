@@ -47,6 +47,8 @@ pub struct RingStyle {
 
 @derive(Eq, Show)
 pub struct Config {
+    /// The icon in the menu bar.
+    pub menu_bar: bool
     pub mouse: MouseScroll
     pub apps: Vec<AppLines>
     pub trackpad: TrackpadScroll
@@ -63,7 +65,7 @@ pub struct Config {
 /// What a file that says nothing means.
 priv fn base_config() -> Config {
     Config {
-        mouse: MouseScroll {}, apps: [], trackpad: TrackpadScroll {}, dpi: .None, smart_shift: .None,
+        menu_bar: true, mouse: MouseScroll {}, apps: [], trackpad: TrackpadScroll {}, dpi: .None, smart_shift: .None,
         hold_ms: 250, threshold: 40.0, buttons: [.None, .None, .None, .None, .None],
         ring: RingStyle {
             accent: rgb8(0xDC, 0x1F, 0x3A), background: rgb8(0x0A, 0x0A, 0x0A), icons: rgb8(0xF2, 0xF2, 0xF2),

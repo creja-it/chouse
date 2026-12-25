@@ -19,9 +19,10 @@ process, written entirely in [Blood](https://github.com/anomalyco/blood).
   and let go; let go in the middle to cancel.
 - **Separate scrolling.** Direction and speed for the mouse and for the trackpad, with per-app
   values.
-- **Quiet.** About 3 MB of memory, 14 MB once the ring has been opened. It sleeps
-  until something happens, and never polls. It has no network access: the package doesn't declare it,
-  so the compiler refuses it.
+- **Settings window.** Everything above, by clicking. Open it from the icon in the menu bar.
+- **Quiet.** About 12 MB of memory with the menu bar icon, 2 MB without it, and more once the
+  ring has been opened. It sleeps until something happens, and never polls. It has no network
+  access: the package doesn't declare it, so the compiler refuses it.
 
 > [!WARNING]
 > Early days, on a pre-alpha language. Developed with an MX Master 3S. It connects over Bluetooth;
@@ -46,7 +47,13 @@ configuration.
 
 ## Configure
 
-Edit `~/.config/chouse/config.toml`. It's written, with comments, on first run, and changes apply
+<img src="assets/settings.png" width="720" alt="The settings window: the thumb button, with an action for a click, each swipe and a hold">
+
+Choose Settings… from the icon in the menu bar, or open Chouse again. Changes apply right away. The
+icon is optional: turn it off under Mouse, and opening Chouse still brings up the settings.
+
+The window is a separate program that edits `~/.config/chouse/config.toml` and keeps your comments.
+You can edit the file yourself too. It's written, with comments, on first run, and changes apply
 when you save.
 
 ```toml
@@ -59,6 +66,9 @@ lines = 2                # per notch; 0 keeps macOS acceleration
 
 [scroll.trackpad]
 speed = 1.0
+
+[app]
+menu_bar = true          # the icon in the menu bar
 
 [buttons.thumb]
 tap = "mission_control"
@@ -95,8 +105,9 @@ icons = "#111827"
 | `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
 | `none`, `ring` (only for `hold`) | |
 
-`chouse check` validates the file, `ring` previews the ring, `do ACTION` tries an action and
-`doctor` looks for permissions, mice and conflicting programs. The binary is
+`chouse settings` opens the window, `check` validates the file, `ring` previews the ring,
+`do ACTION` tries an action and `doctor` looks for permissions, mice and conflicting programs. The
+binary is
 `/Applications/Chouse.app/Contents/MacOS/chouse`.
 
 ## How it works
@@ -109,6 +120,7 @@ C callbacks only queue, and one loop owns all the state.
 src/core     pure logic, tested: gestures, HID++, configuration, shapes
 src/macos    everything that talks to macOS
 src/app      command line and agent loop
+settings     the settings window, a program of its own: only it links Blood's `ui`
 ```
 
 More in [docs/architecture.md](docs/architecture.md).

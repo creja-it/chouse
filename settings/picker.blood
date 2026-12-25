@@ -1,0 +1,165 @@
+/// The sheet where an action or an app is chosen.
+namespace chouse.settings
+
+priv const TOOLS: [(Tool, str); 5] = [
+    (Tool.Actions, "Actions"), (Tool.Keys, "Shortcut"), (Tool.Apps, "App"), (Tool.Url, "Website"), (Tool.Shell, "Command"),
+]
+
+priv const BUTTON_TITLES: [str; 5] = ["Thumb", "Wheel mode", "Middle", "Back", "Forward"]
+
+pub fn picker(s: State, p: Picker, mut v: ui.View<Msg>) {
+    let shade = v.style(ui.Style { overlay: true, bg: .Some(black().with_alpha(0.72)) })
+    v.stack("picker", ui.Box { h: .Fill, style: shade }) { mut v =>
+        // Recording takes Escape as a key like any other.
+        if !(p.tool is .Keys) { v.key(.Escape, ui.Mods {}, .Close) }
+        let bare = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+        v.rect("outside", ui.Box { h: .Fill, style: bare })
+        v.on_click(.Close)
+        v.decorative()
+        v.col("middle", ui.Box { h: .Fill, justify: .Center, align: .Center }) { mut v =>
+            let sheet = v.style(ui.Style {
+                overlay: true, bg: .Some(panel_color()), border_w: 1.0, border: .Some(line()), radius: 5.0, pad: ui.Insets.all(22.0)
+            })
+            v.col("sheet", ui.Box { w: .Fixed { pt: 580.0 }, h: .Fixed { pt: 430.0 }, gap: 16.0, style: sheet }) { mut v =>
+                v.row("head", ui.Box { align: .Center }) { mut v =>
+                    let title: str = match p.target {
+                        .Gesture { button, gesture } => "${BUTTON_TITLES[button]}: ${gesture_title(gesture)}"
+                        .Slot { index } => "Ring: ${s.config.slots[index].label}"
+                        .AppLines => "Choose an app"
+                    }
+                    stamp(mut v, "title", short(upper(title), 40), 12.5, red(), black(), 31)
+                    v.space()
+                    symbol_button(mut v, "close", "xmark", "Close", true, .Close)
+                }
+                if !(p.target is .AppLines) { tools(p.tool, mut v) }
+                match p.tool {
+                    .Actions => actions(s, p.target, mut v)
+                    .Keys => record_keys(p.draft, mut v)
+                    .Apps => apps(s, p.draft, mut v)
+                    .Url => typed(p.draft, "Address", "The whole address, starting with https://", "url", mut v)
+                    .Shell => typed(p.draft, "Command", "Runs in /bin/sh, in the background.", "shell", mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn tools(now: Tool, mut v: ui.View<Msg>) {
+    v.row("tools", ui.Box { gap: 18.0 }) { mut v =>
+        for i in 0..TOOLS.len() {
+            let (tool, name) = TOOLS[i]
+            let here = tool == now
+            let style = v.style(ui.Style { border_w: 0.0 })
+            v.col(name, ui.Box { w: .Hug, gap: 5.0, style }) { mut v =>
+                v.on_click(.Tool(tool))
+                v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                let text = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(if here { bone() } else { dim() }) })
+                v.text("name", name, text)
+                let mark = v.style(ui.Style { bg: .Some(if here { red() } else { ui.Color.clear() }) })
+                v.rect("mark", ui.Box { h: .Fixed { pt: 2.0 }, style: mark })
+            }
+        }
+    }
+}
+
+priv fn current(s: State, target: Target) -> chouse.Action {
+    match target {
+        .Gesture { button, gesture } => if s.config.buttons[button] is .Some(b) { gesture_action(b, gesture) } else { chouse.Action.Nothing }
+        .Slot { index } => s.config.slots[index].action.clone()
+        .AppLines => chouse.Action.Nothing
+    }
+}
+
+priv fn actions(s: State, target: Target, mut v: ui.View<Msg>) {
+    let now = chouse.action_text(current(s, target))
+    // The ring only opens from a hold.
+    let ring = target is .Gesture { gesture, .. } && gesture == 5
+    let names: Vec<str> = [n.clone() for n in chouse.PLAIN_ACTIONS if n != "ring" || ring]
+    v.col("grid", ui.Box { gap: 6.0 }) { mut v =>
+        for row in 0..(names.len() + 2) / 3 {
+            v.row_ix(row, ui.Box { gap: 6.0 }) { mut v =>
+                for i in row * 3..row * 3 + 3 {
+                    if i >= names.len() { v.spacer("gap$i", .Fill, .Fixed { pt: 1.0 }); continue }
+                    let here = names[i] == now
+                    let a = chouse.parse_action(names[i]) ?? chouse.Action.Nothing
+                    let style = v.style(ui.Style {
+                        pad: ui.Insets.xy(10.0, 0.0), radius: 3.0
+                        bg: .Some(if here { red() } else { raised() }), hover_bg: .Some(if here { red() } else { line() })
+                    })
+                    v.row(names[i], ui.Box { h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style }) { mut v =>
+                        v.on_click(.Choose(names[i].clone()))
+                        v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                        v.system_symbol("icon", action_icon(a), 20.0, 14.0, 1, .Color { color: if here { black() } else { bone() } })
+                        words(mut v, "title", action_title(a), 13.0, if here { black() } else { bone() })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Where the sheet's keyboard focus goes when shortcuts are recorded.
+pub fn recorder() -> ui.Id { ui.key("root").child("picker").child("middle").child("sheet").child("record") }
+
+priv fn record_keys(draft: str, mut v: ui.View<Msg>) {
+    let known = chouse.parse_keys(draft)
+    let style = v.style(ui.Style { bg: .Some(black()), border_w: 1.0, border: .Some(red()), radius: 3.0 })
+    v.stack("record", ui.Box { h: .Fixed { pt: 110.0 }, style }) { mut v =>
+        v.on_click(.Tool(.Keys))
+        v.describe(0, "Press the shortcut")
+        v.col("mid", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            let big = v.style(ui.Style { font: ui.Font.aligned(if known is .Some(_) { 30.0 } else { 14.0 }, ui.FACE_MEDIUM, .Center), color: .Some(if known is .Some(_) { bone() } else { dim() }) })
+            v.text_box("keys", if known is .Some(k) { keys_title(k) } else { "Press the keys now" }, .Fill, .Hug, big)
+        }
+    }
+    v.on_input { move e =>
+        match e.kind {
+            .Key { key, .. } => if pressed(key, e.mods) is .Some(k) { .Send(.Draft(chouse.keys_text(k))) } else { .Take }
+            .Text { text } => {
+                let ch = if text.is_empty() { 0u8 } else { text.byte(0) }
+                let low = if ch >= 'A' && ch <= 'Z' { ch + 32 } else { ch }
+                if pressed(.Char { ch: low.to_u32() }, e.mods) is .Some(k) { .Send(.Draft(chouse.keys_text(k))) } else { .Take }
+            }
+            _ => .Pass
+        }
+    }
+    words(mut v, "hint", "macOS keeps some for itself, like ⌘Space or ⌘Q. Write those here.", 12.0, dim())
+    v.row("typed", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        field(mut v, "text", "Shortcut", draft, .Fill) { move t => .Draft(t) }
+        if known is .Some(_) { use_button(mut v, "key:$draft") }
+    }
+}
+
+priv fn use_button(mut v: ui.View<Msg>, action: str) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(16.0, 7.0), radius: 3.0, bg: .Some(red()), hover_bg: .Some(ui.Color.over_srgb(red(), bone(), 0.15))
+        color: .Some(black()), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    })
+    v.button_box("use", "Use it", .Hug, .Hug, style, .Choose(action.clone()))
+    v.key(.Enter, ui.Mods {}, .Choose(action.clone()))
+}
+
+priv fn typed(draft: str, label: str, hint: str, kind: str, mut v: ui.View<Msg>) {
+    v.row("typed", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        field(mut v, kind, label, draft, .Fill) { move t => .Draft(t) }
+        if !draft.trim().is_empty() { use_button(mut v, "$kind:$draft") }
+    }
+    words(mut v, "hint", hint, 12.0, dim())
+}
+
+priv fn apps(s: State, draft: str, mut v: ui.View<Msg>) {
+    field(mut v, "find", "Find an app", draft, .Fill) { move t => .Draft(t) }
+    let wanted = upper(draft)
+    v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        for i in 0..s.apps.len() {
+            let name = app_name(s.apps[i])
+            if !upper(name).contains(wanted) { continue }
+            let style = v.style(ui.Style { pad: ui.Insets.xy(8.0, 0.0), radius: 3.0, hover_bg: .Some(raised()), bg: .Some(panel_color()) })
+            v.row_ix(i, ui.Box { h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center, style }) { mut v =>
+                v.on_click(.ChooseApp(s.apps[i].clone()))
+                v.icon("icon", s.apps[i], ui.Size { w: 22.0, h: 22.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+                words(mut v, "name", name, 13.0, bone())
+            }
+        }
+    }
+}

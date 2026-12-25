@@ -151,6 +151,20 @@ pub fn Devices.reconfigure(mut d: Devices, c: Config, now: u64) needs { Hid } {
     }
 }
 
+/// Before leaving for good: diverted buttons would stay dead until the mouse is switched off and on.
+pub fn Devices.give_back(mut d: Devices, c: Config) needs { std.Unsafe, Cf, Hid, Callbacks } {
+    let native = Config { buttons: [.None, .None, .None, .None, .None], ..c.clone() }
+    let now = std.perf.now_ns() / 1000000
+    let end = now + 1500
+    let ignored: Vec<LinkEvent> = []
+    d.reconfigure(native, now)
+    while now < end && d.deadline() is .Some(_) {
+        let _ = Cf.run(Cf.default_mode().read(), 0.05, 1)
+        now = std.perf.now_ns() / 1000000
+        d.drain(native, now, mut ignored)
+    }
+}
+
 pub fn Devices.deadline(d: Devices) -> Option<u64> {
     let best: Option<u64> = .None
     for x in d.open { best = sooner(best, x.link.deadline()) }

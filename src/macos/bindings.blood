@@ -25,6 +25,7 @@ pub extern service Cf {
     fn add_source(rl: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource"
     fn run(mode: Obj, seconds: f64, return_after_one: u8) -> i32 = "CFRunLoopRunInMode"
     @c_symbol("kCFRunLoopDefaultMode") fn default_mode() -> std.ffi.Ptr<Obj>
+    @c_symbol("kCFRunLoopCommonModes") fn common_modes() -> std.ffi.Ptr<Obj>
     fn calloc(n: u64, size: u64) -> u64 = "calloc"
     fn free(p: u64) = "free"
 }
@@ -84,7 +85,21 @@ pub extern service Callbacks {
     @c_symbol("chouse_matched") fn matched() -> std.ffi.CFn<fn(u64, i32, u64, Obj) -> ()>
     @c_symbol("chouse_report") fn report() -> std.ffi.CFn<fn(u64, i32, u64, u32, u32, u64, i64) -> ()>
     @c_symbol("chouse_removed") fn removed() -> std.ffi.CFn<fn(u64, i32, u64) -> ()>
+    @c_symbol("chouse_menu") fn menu() -> std.ffi.CFn<fn(Obj, u64, Obj) -> ()>
+    @c_symbol("chouse_reopen") fn reopen() -> std.ffi.CFn<fn(Obj, u64, Obj, u8) -> u8>
     @c_symbol("chouse_file") fn file() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>
+}
+
+/// The Objective-C runtime, for the one class AppKit needs to call back.
+pub extern service Objc {
+    fn new_class(parent: Obj, name: std.ffi.CStr, extra: u64) -> Obj = "objc_allocateClassPair"
+    fn add_method(c: Obj, selector: u64, f: std.ffi.CFn<fn(Obj, u64, Obj) -> ()>, types: std.ffi.CStr) -> u8 = "class_addMethod"
+    fn add_answer(c: Obj, selector: u64, f: std.ffi.CFn<fn(Obj, u64, Obj, u8) -> u8>, types: std.ffi.CStr) -> u8 = "class_addMethod"
+    fn register(c: Obj) = "objc_registerClassPair"
+    fn instance(c: Obj, extra: u64) -> Obj = "class_createInstance"
+    /// Where the bytes asked for with `instance` are.
+    fn extra(o: Obj) -> u64 = "object_getIndexedIvars"
+    fn selector(name: std.ffi.CStr) -> u64 = "sel_registerName"
 }
 
 pub extern service Ui {
@@ -104,6 +119,30 @@ pub extern service Ui {
     @objc_class("CAShapeLayer") fn shape_layer() -> Obj
     @objc_class("CATransaction") fn transaction() -> Obj
     @objc_class("NSRunningApplication") fn running_app() -> Obj
+
+    @objc_class("NSObject") fn object() -> Obj
+    @objc_class("NSStatusBar") fn status_bar() -> Obj
+    @objc_class("NSMenu") fn menu() -> Obj
+    @objc_class("NSMenuItem") fn menu_item() -> Obj
+
+    @objc("systemStatusBar") fn system_bar(c: Obj) -> Obj
+    @objc("statusItemWithLength:") fn status_item(b: Obj, length: f64) -> Obj
+    @objc("setVisible:") fn set_visible(i: Obj, v: u8)
+    @objc("button") fn button(i: Obj) -> Obj
+    @objc("setImage:") fn set_image(b: Obj, i: Obj)
+    @objc("initWithData:") fn init_image(i: Obj, data: Obj) -> Obj
+    @objc("setTemplate:") fn set_template(i: Obj, v: u8)
+    @objc("setAccessibilityDescription:") fn describe_image(i: Obj, about: Obj)
+    @objc("setMenu:") fn set_menu(i: Obj, m: Obj)
+    @objc("init") fn init(o: Obj) -> Obj
+    @objc("initWithTitle:action:keyEquivalent:") fn init_item(i: Obj, title: Obj, action: u64, key: Obj) -> Obj
+    @objc("separatorItem") fn separator(c: Obj) -> Obj
+    @objc("addItem:") fn add_item(m: Obj, i: Obj)
+    @objc("setTarget:") fn set_target(i: Obj, target: Obj)
+    @objc("setTag:") fn set_tag(i: Obj, tag: i64)
+    @objc("tag") fn tag(i: Obj) -> i64
+    @objc("setDelegate:") fn set_delegate(a: Obj, d: Obj)
+    @objc("finishLaunching") fn finish_launching(a: Obj)
 
     @objc("sharedApplication") fn shared(c: Obj) -> Obj
     @objc("setActivationPolicy:") fn set_policy(a: Obj, policy: i64) -> u8
@@ -168,7 +207,7 @@ pub extern service Ui {
     @objc("bundleIdentifier") fn bundle(a: Obj) -> Option<Obj>
 }
 
-pub bundle Mac = { Cf, Cg, Hid, Fse, Callbacks, Ui }
+pub bundle Mac = { Cf, Cg, Hid, Fse, Callbacks, Objc, Ui }
 
 priv const UTF8: u32 = 0x08000100
 
