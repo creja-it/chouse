@@ -26,6 +26,13 @@ pub const FLAG_CMD: u64 = 0x100000
 /// How macOS marks arrows; system shortcuts ignore them otherwise.
 priv const FLAGS_ARROW: u64 = 0xA00000
 
+/// Every action without an argument, as written in the configuration.
+pub const PLAIN_ACTIONS: [str; 18] = [
+    "none", "ring", "mission_control", "app_expose", "show_desktop", "launchpad", "space_left", "space_right",
+    "screenshot", "play_pause", "next_track", "previous_track", "mute", "volume_up", "volume_down",
+    "middle_click", "back", "forward",
+]
+
 pub fn parse_action(s: str) -> Option<Action> {
     match s {
         "none" => return .Some(.Nothing)
@@ -90,41 +97,67 @@ pub fn with_arrow_flags(k: KeyCombo) -> KeyCombo {
 
 /// Virtual key codes by position on an ANSI/ISO keyboard.
 priv fn key_code(k: str) -> Option<u16> {
-    let names: [str; 49] = [
-        "a", "s", "d", "f", "h", "g", "z", "x", "c", "v", "section", "b", "q", "w", "e", "r", "y", "t",
-        "1", "2", "3", "4", "6", "5", "equal", "9", "7", "minus", "8", "0", "bracket_right", "o", "u",
-        "bracket_left", "i", "p", "return", "l", "j", "quote", "k", "semicolon", "backslash", "comma",
-        "slash", "n", "m", "period", "tab",
-    ]
-    for i in 0..49 {
-        if names[i] == k { return .Some(i.to_u16()) }
+    for i in 0..ANSI_KEYS.len() {
+        if ANSI_KEYS[i] == k { return .Some(i.to_u16()) }
     }
-    match k {
-        "space" => .Some(49)
-        "grave" => .Some(50)
-        "delete" => .Some(51)
-        "esc" => .Some(53)
-        "f1" => .Some(122)
-        "f2" => .Some(120)
-        "f3" => .Some(99)
-        "f4" => .Some(118)
-        "f5" => .Some(96)
-        "f6" => .Some(97)
-        "f7" => .Some(98)
-        "f8" => .Some(100)
-        "f9" => .Some(101)
-        "f10" => .Some(109)
-        "f11" => .Some(103)
-        "f12" => .Some(111)
-        "home" => .Some(115)
-        "page_up" => .Some(116)
-        "forward_delete" => .Some(117)
-        "end" => .Some(119)
-        "page_down" => .Some(121)
-        "left" => .Some(123)
-        "right" => .Some(124)
-        "down" => .Some(125)
-        "up" => .Some(126)
-        _ => .None
+    for n in OTHER_KEYS {
+        if n.name == k { return .Some(n.code) }
     }
+    .None
+}
+
+priv struct KeyName { name: str, code: u16 }
+
+/// In the order of their codes, from 0.
+priv const ANSI_KEYS: [str; 49] = [
+    "a", "s", "d", "f", "h", "g", "z", "x", "c", "v", "section", "b", "q", "w", "e", "r", "y", "t",
+    "1", "2", "3", "4", "6", "5", "equal", "9", "7", "minus", "8", "0", "bracket_right", "o", "u",
+    "bracket_left", "i", "p", "return", "l", "j", "quote", "k", "semicolon", "backslash", "comma",
+    "slash", "n", "m", "period", "tab",
+]
+
+priv const OTHER_KEYS: [KeyName; 25] = [
+    KeyName { name: "space", code: 49 }, KeyName { name: "grave", code: 50 }, KeyName { name: "delete", code: 51 },
+    KeyName { name: "esc", code: 53 }, KeyName { name: "f1", code: 122 }, KeyName { name: "f2", code: 120 },
+    KeyName { name: "f3", code: 99 }, KeyName { name: "f4", code: 118 }, KeyName { name: "f5", code: 96 },
+    KeyName { name: "f6", code: 97 }, KeyName { name: "f7", code: 98 }, KeyName { name: "f8", code: 100 },
+    KeyName { name: "f9", code: 101 }, KeyName { name: "f10", code: 109 }, KeyName { name: "f11", code: 103 },
+    KeyName { name: "f12", code: 111 }, KeyName { name: "home", code: 115 }, KeyName { name: "page_up", code: 116 },
+    KeyName { name: "forward_delete", code: 117 }, KeyName { name: "end", code: 119 }, KeyName { name: "page_down", code: 121 },
+    KeyName { name: "left", code: 123 }, KeyName { name: "right", code: 124 }, KeyName { name: "down", code: 125 },
+    KeyName { name: "up", code: 126 },
+]
+
+/// The way the configuration writes `a`: `parse_action` reads it back.
+pub fn action_text(a: Action) -> str {
+    match a {
+        .Key(k) => "key:${keys_text(k)}"
+        .App(name) => "app:$name"
+        .Url(u) => "url:$u"
+        .Shell(line) => "shell:$line"
+        _ => {
+            for name in PLAIN_ACTIONS {
+                if parse_action(name) == .Some(a.clone()) { return name.clone() }
+            }
+            "none"
+        }
+    }
+}
+
+pub fn keys_text(k: KeyCombo) -> str {
+    let s = ""
+    if k.flags & FLAG_CTRL != 0 { s.push("ctrl+") }
+    if k.flags & FLAG_ALT != 0 { s.push("alt+") }
+    if k.flags & FLAG_SHIFT != 0 { s.push("shift+") }
+    if k.flags & FLAG_CMD != 0 { s.push("cmd+") }
+    s.push(key_name(k.code))
+    s
+}
+
+pub fn key_name(code: u16) -> str {
+    if code.to_u64() < ANSI_KEYS.len() { return ANSI_KEYS[code.to_u64()].clone() }
+    for n in OTHER_KEYS {
+        if n.code == code { return n.name.clone() }
+    }
+    ""
 }

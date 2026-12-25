@@ -4,6 +4,7 @@ priv fn message(text: str) -> str { try { let _ = parse_config(text)?; "" } catc
 
 test "the default file reads back as documented" {
     let c = parse_config(DEFAULT_CONFIG)?
+    assert c.menu_bar && parse_config("")?.menu_bar
     assert c.mouse == MouseScroll {}
     assert c.trackpad == TrackpadScroll {}
     assert c.apps == [AppLines { bundle: "com.apple.Preview", lines: 6 }]
@@ -47,6 +48,13 @@ test "actions" {
     assert parse_action("app:") == .None
     assert parse_keys("ctrl+left") == .Some(KeyCombo { code: 123, flags: 0xA40000 })
     assert parse_keys("cmd+shift+4") == .Some(KeyCombo { code: 21, flags: 0x120000 })
+}
+
+test "actions are written the way they're read" {
+    for name in PLAIN_ACTIONS { assert parse_action(name) is .Some(a) && action_text(a) == name }
+    for text in ["key:ctrl+alt+shift+cmd+4", "key:cmd+left", "key:f12", "key:tab", "app:Safari", "url:https://a.b/c?d=e", "shell:echo a:b"] {
+        assert parse_action(text) is .Some(a) && action_text(a) == text
+    }
 }
 
 test "scroll" {

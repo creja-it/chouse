@@ -1,0 +1,99 @@
+/// Chouse's settings window. It only edits the configuration file; the agent notices by itself.
+namespace chouse.settings
+
+priv bundle System = { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Clock.Live }
+
+pub fn main() -> u8 {
+    provide { System, ui.WindowHost } {
+        let path = chouse.config_path()
+        let config = try { chouse.parse_config("")? } catch { chouse.ConfigError { .. } => return 1 }
+        let s = State { config }
+        s.read(path)
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        let spec = ui.app.WindowSpec {
+            kind: .Standard { initial_size: ui.app.Size { w: 860.0, h: 600.0 }, min: .Some(ui.app.Size { w: 820.0, h: 590.0 }) }
+            capacity: 512
+        }
+        while r.next(
+            mut s,
+            { _s, mut shell =>
+                shell.window_with(ui.app.MAIN, "Chouse Settings", spec)
+                shell.on_change { info => .Focused(info.focused) }
+            },
+            { _w, s, mut v => draw(s, mut v) },
+            { mut s, move msg, mut cmds => update(mut s, path, msg, mut cmds) },
+        ) {}
+        0
+    }
+}
+
+priv fn State.read(mut s: State, path: str) needs { std.sys.Fs } {
+    try { s.take_in(chouse.load_text(path)?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => s.broken = .Some("Can't read $path")
+    }
+}
+
+priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    match msg {
+        .Go(page) => { s.page = page; s.notice = "" }
+        .Button(i) => s.button = i
+        .Slot(i) => s.slot = i
+        .Pick(target) => {
+            s.notice = ""
+            s.picker = .Some(Picker { target, tool: if target is .AppLines { .Apps } else { .Actions } })
+            if s.apps.is_empty() { s.apps = installed_apps() }
+        }
+        .Tool(tool) => {
+            if s.picker is .Some(p) { s.picker = .Some(Picker { target: p.target, tool }) }
+            if tool is .Keys { cmds.focus(recorder()) }
+        }
+        .Draft(text) => if s.picker is .Some(p) { s.picker = .Some(Picker { target: p.target, tool: p.tool, draft: text.clone() }) }
+        .Close => s.picker = .None
+        .Focused(on) => if on { s.read(path) }
+        .OpenFile => run("/usr/bin/open", ["-t", path.clone()])
+        .ChooseApp(app) => {
+            let lines = if s.picker is .Some(p) { p.target is .AppLines } else { false }
+            let chosen = if lines { bundle_id(app) } else { app_action(app) }
+            if chosen.is_empty() { s.notice = "That app has no bundle id."; return }
+            update(mut s, path, .Choose(chosen), mut cmds)
+        }
+        _ => {
+            // Someone may have edited the file since.
+            s.read(path)
+            if s.broken is .Some(_) { return }
+            if s.change(msg) { s.write(path) }
+        }
+    }
+}
+
+priv fn State.write(mut s: State, path: str) needs { std.sys.Fs } {
+    // Through a symlink into a dotfiles folder, not over it.
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    try { std.sys.Fs.write_atomic(real, s.text)? } catch { std.sys.IoError { .. } => s.notice = "Can't write $path" }
+}
+
+priv fn installed_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let found: Vec<str> = []
+    let home = std.sys.Env.var("HOME") ?? ""
+    for dir in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "$home/Applications"] {
+        let entries = std.sys.Fs.list(dir) ?? []
+        for e in entries {
+            if e.name.ends_with(".app") && !e.name.starts_with(".") { found.push("$dir/${e.name}") }
+        }
+    }
+    found.sort_by { (a: str, b: str) -> std.Ordering => upper(app_name(a)).cmp(upper(app_name(b))) }
+    found
+}
+
+priv fn run(program: str, args: Vec<str>) needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    try { let _ = std.sys.Process.run(cmd)? } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => {} }
+}
+
+priv fn bundle_id(app: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/plutil")
+    cmd.args = ["-extract", "CFBundleIdentifier", "raw", "$app/Contents/Info.plist"]
+    try { std.sys.Process.run(cmd)?.stdout.trim().clone() } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => "" }
+}

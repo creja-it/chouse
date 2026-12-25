@@ -12,6 +12,7 @@ blood check
 blood test
 blood build chouse.main -o chouse
 ./chouse ring      # preview the ring
+blood build chouse.settings.main -o chouse-settings
 ```
 
 - Quit the installed Chouse before running your build, or it exits with "already running":
@@ -19,4 +20,5 @@ blood build chouse.main -o chouse
 - Keep logic that doesn't need macOS in the pure files, with a test.
 - C callbacks only queue. The loop in `main.blood` owns the state.
 - No polling, and no network capability in `package.blood`.
-- A new configuration key goes in `config.blood`, `default_config.blood` and the README.
+- A new configuration key goes in `config.blood`, `default_config.blood`, the settings window
+  and the README.
