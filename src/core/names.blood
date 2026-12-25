@@ -1,0 +1,103 @@
+/// What an action is called and drawn as, wherever it's shown.
+namespace chouse
+
+pub fn action_title(a: Action) -> str {
+    match a {
+        .Nothing => "Nothing"
+        .Ring => "Action ring"
+        .MissionControl => "Mission Control"
+        .AppExpose => "App Exposé"
+        .ShowDesktop => "Desktop"
+        .Launchpad => "Apps"
+        .SpaceLeft => "Space left"
+        .SpaceRight => "Space right"
+        .Screenshot => "Screenshot"
+        .Media(k) => match k {
+            0 => "Volume up"
+            1 => "Volume down"
+            7 => "Mute"
+            16 => "Play / Pause"
+            17 => "Next track"
+            _ => "Previous track"
+        }
+        .Click(b) => match b {
+            2 => "Middle click"
+            3 => "Back"
+            _ => "Forward"
+        }
+        .Key(k) => keys_title(k)
+        .App(name) => name.clone()
+        .Url(u) => u.replace("https://", "")
+        .Shell(line) => line.clone()
+    }
+}
+
+/// `⇧⌘4`, in the order macOS writes them.
+pub fn keys_title(k: KeyCombo) -> str {
+    let s = ""
+    if k.flags & FLAG_CTRL != 0 { s.push("⌃") }
+    if k.flags & FLAG_ALT != 0 { s.push("⌥") }
+    if k.flags & FLAG_SHIFT != 0 { s.push("⇧") }
+    if k.flags & FLAG_CMD != 0 { s.push("⌘") }
+    let name = key_name(k.code)
+    let sign: str = match name {
+        "left" => "←"
+        "right" => "→"
+        "up" => "↑"
+        "down" => "↓"
+        "return" => "↩"
+        "tab" => "⇥"
+        "space" => "Space"
+        "delete" => "⌫"
+        "esc" => "⎋"
+        "minus" => "-"
+        "equal" => "="
+        "comma" => ","
+        "period" => "."
+        "slash" => "/"
+        _ => upper(name)
+    }
+    s.push(sign)
+    s
+}
+
+/// ASCII only, which is all the labels here need.
+pub fn upper(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.to_str() ?? ""
+}
+
+pub fn action_icon(a: Action) -> str {
+    match a {
+        .Nothing => "circle.dashed"
+        .Ring => "circle.hexagongrid"
+        .MissionControl => "rectangle.3.group"
+        .AppExpose => "macwindow.on.rectangle"
+        .ShowDesktop => "menubar.dock.rectangle"
+        .Launchpad => "square.grid.3x3"
+        .SpaceLeft => "arrow.left.square"
+        .SpaceRight => "arrow.right.square"
+        .Screenshot => "camera.viewfinder"
+        .Media(k) => match k {
+            0 => "speaker.plus"
+            1 => "speaker.minus"
+            7 => "speaker.slash"
+            16 => "playpause"
+            17 => "forward.end"
+            _ => "backward.end"
+        }
+        .Click(b) => match b {
+            2 => "computermouse"
+            3 => "chevron.backward"
+            _ => "chevron.forward"
+        }
+        .Key(_) => "command"
+        .App(_) => "app"
+        .Url(_) => "globe"
+        .Shell(_) => "terminal"
+    }
+}

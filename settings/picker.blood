@@ -27,7 +27,7 @@ pub fn picker(s: State, p: Picker, mut v: ui.View<Msg>) {
                         .Slot { index } => "Ring: ${s.config.slots[index].label}"
                         .AppLines => "Choose an app"
                     }
-                    stamp(mut v, "title", short(upper(title), 40), 12.5, red(), black(), 31)
+                    stamp(mut v, "title", short(chouse.upper(title), 40), 12.5, red(), black(), 31)
                     v.space()
                     symbol_button(mut v, "close", "xmark", "Close", true, .Close)
                 }
@@ -89,8 +89,8 @@ priv fn actions(s: State, target: Target, mut v: ui.View<Msg>) {
                     v.row(names[i], ui.Box { h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style }) { mut v =>
                         v.on_click(.Choose(names[i].clone()))
                         v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
-                        v.system_symbol("icon", action_icon(a), 20.0, 14.0, 1, .Color { color: if here { black() } else { bone() } })
-                        words(mut v, "title", action_title(a), 13.0, if here { black() } else { bone() })
+                        v.system_symbol("icon", chouse.action_icon(a), 20.0, 14.0, 1, .Color { color: if here { black() } else { bone() } })
+                        words(mut v, "title", chouse.action_title(a), 13.0, if here { black() } else { bone() })
                     }
                 }
             }
@@ -109,7 +109,7 @@ priv fn record_keys(draft: str, mut v: ui.View<Msg>) {
         v.describe(0, "Press the shortcut")
         v.col("mid", ui.Box { h: .Fill, justify: .Center }) { mut v =>
             let big = v.style(ui.Style { font: ui.Font.aligned(if known is .Some(_) { 30.0 } else { 14.0 }, ui.FACE_MEDIUM, .Center), color: .Some(if known is .Some(_) { bone() } else { dim() }) })
-            v.text_box("keys", if known is .Some(k) { keys_title(k) } else { "Press the keys now" }, .Fill, .Hug, big)
+            v.text_box("keys", if known is .Some(k) { chouse.keys_title(k) } else { "Press the keys now" }, .Fill, .Hug, big)
         }
     }
     v.on_input { move e =>
@@ -149,11 +149,11 @@ priv fn typed(draft: str, label: str, hint: str, kind: str, mut v: ui.View<Msg>)
 
 priv fn apps(s: State, draft: str, mut v: ui.View<Msg>) {
     field(mut v, "find", "Find an app", draft, .Fill) { move t => .Draft(t) }
-    let wanted = upper(draft)
+    let wanted = chouse.upper(draft)
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         for i in 0..s.apps.len() {
             let name = app_name(s.apps[i])
-            if !upper(name).contains(wanted) { continue }
+            if !chouse.upper(name).contains(wanted) { continue }
             let style = v.style(ui.Style { pad: ui.Insets.xy(8.0, 0.0), radius: 3.0, hover_bg: .Some(raised()), bg: .Some(panel_color()) })
             v.row_ix(i, ui.Box { h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center, style }) { mut v =>
                 v.on_click(.ChooseApp(s.apps[i].clone()))

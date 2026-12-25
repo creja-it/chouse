@@ -154,6 +154,13 @@ pub fn keys_text(k: KeyCombo) -> str {
     s
 }
 
+pub fn key_names() -> Vec<str> {
+    let all: Vec<str> = []
+    for k in ANSI_KEYS { all.push(k.clone()) }
+    for n in OTHER_KEYS { all.push(n.name.clone()) }
+    all
+}
+
 pub fn key_name(code: u16) -> str {
     if code.to_u64() < ANSI_KEYS.len() { return ANSI_KEYS[code.to_u64()].clone() }
     for n in OTHER_KEYS {

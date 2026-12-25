@@ -16,6 +16,8 @@ cask "chouse" do
   uninstall launchctl: "it.creja.chouse"
 
   zap trash: [
+    "~/.agents/skills/chouse",
+    "~/.claude/skills/chouse",
     "~/.config/chouse",
     "~/Library/LaunchAgents/it.creja.chouse.plist",
     "~/Library/Logs/chouse.log",

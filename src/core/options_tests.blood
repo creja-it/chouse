@@ -1,0 +1,96 @@
+namespace chouse
+
+priv fn typed(key: str, value: str) -> Change { Change { key: key.clone(), to: .Typed(value.clone()) } }
+priv fn unset(key: str) -> Change { Change { key: key.clone(), to: .Unset } }
+priv fn why(text: str, move change: Change) -> str {
+    try { let _ = change_settings(text, [move change])?; "" } catch { ConfigError { msg } => msg }
+}
+priv fn value(text: str, key: str) -> str fails { ConfigError } {
+    for r in list_settings(text)? { if r.setting.key == key { return if r.value is .Some(v) { toml.encode_json(v, false) } else { "null" } } }
+    "missing"
+}
+
+test "the listed defaults are the real ones, and so are the limits" {
+    let base = parse_config("")?
+    for s in all_settings() {
+        if s.kind == "action" { continue }
+        assert parse_config(change_settings("", [typed(s.key, s.default.replace("\"", ""))])?)? == base
+        if s.hi > 0.0 {
+            for ok in [s.lo, s.hi] { assert why("", typed(s.key, s.limit(ok))) == "" }
+            for bad in [s.lo - 1.0, s.hi + 1.0] { assert why("", typed(s.key, s.limit(bad))).starts_with(s.key) }
+        }
+        for w in s.words { assert why("", typed(s.key, w)) == "" }
+    }
+}
+
+test "a setting changes in place" {
+    let next = change_settings(DEFAULT_CONFIG, [typed("scroll.mouse.lines", "5"), typed("buttons.thumb.up", "key:cmd+t")])?
+    assert next == DEFAULT_CONFIG.replace("lines = 2 ", "lines = 5 ").replace("up = \"mission_control\"", "up = \"key:cmd+t\"")
+}
+
+test "one mistake refuses them all, and says why" {
+    let changes: Vec<Change> = [typed("scroll.mouse.lines", "5"), typed("mouse.dpi", "9")]
+    assert (try { change_settings(DEFAULT_CONFIG, changes)? } catch { ConfigError { msg } => msg }).starts_with("mouse.dpi")
+    assert why("", typed("mouse.dip", "900")) == "mouse.dip: unknown setting"
+    assert why("", typed("app.menu_bar", "yes")) == "app.menu_bar: expected true or false"
+    assert why("", typed("mouse.dpi", "900\n[ring]")).starts_with("mouse.dpi")
+    assert why("", typed("mouse.dpi", "900 # hi")).starts_with("mouse.dpi")
+    assert why("", typed("mouse.dpi", "900\n# hi")).starts_with("mouse.dpi")
+    assert why("", typed("buttons.back", "mute")).contains("pick a gesture")
+    assert why("", typed("buttons.back.up", "fly")) == "buttons.back.up: unknown action \"fly\""
+    assert why("", typed("buttons.back.up", "7")) == "buttons.back.up: unknown action \"7\""
+    assert why("", typed("scroll.mouse.apps.com.\"evil\".app", "4")) == "scroll.mouse.apps.com.\"evil\".app: unknown setting"
+    assert why("[mouse]\ndip = 1", typed("mouse.dpi", "900")).contains("dip")
+}
+
+test "a native button keeps its press when it gets a gesture, and can be given back" {
+    let next = change_settings("", [typed("buttons.back.up", "key:cmd+t")])?
+    assert value(next, "buttons.back.tap")? == "\"back\"" && value(next, "buttons.back.down")? == "\"none\""
+    assert value("", "buttons.back.up")? == "null"
+    let noop = change_settings("", [typed("buttons.back.up", "none")])?
+    assert value(noop, "buttons.back.tap")? == "\"back\""
+    let own = change_settings("", [typed("buttons.back.up", "mute"), typed("buttons.back.tap", "none")])?
+    assert value(own, "buttons.back.tap")? == "\"none\""
+    assert parse_config(change_settings(next, [unset("buttons.back")])?)?.buttons[3] is .None
+    let clash: Vec<Change> = [unset("buttons.back"), typed("buttons.back.up", "key:cmd+t")]
+    assert (try { change_settings(next, clash)? } catch { ConfigError { msg } => msg }).contains("at once")
+    let trailing = "[mouse]\ndpi = 800\n# trailing note\n"
+    assert remove_table(trailing, "buttons.back")? == trailing
+}
+
+test "apps by bundle id, quoted or not" {
+    for key in ["scroll.mouse.apps.com.apple.Safari", "scroll.mouse.apps.\"com.apple.Safari\""] {
+        let next = change_settings("", [typed(key, "4")])?
+        assert parse_config(next)?.apps == [AppLines { bundle: "com.apple.Safari", lines: 4 }]
+        assert value(next, "scroll.mouse.apps.com.apple.Safari")? == "4"
+        assert parse_config(change_settings(next, [unset(key)])?)?.apps.is_empty()
+    }
+}
+
+test "unset goes back to the default, twice is fine" {
+    let next = change_settings(DEFAULT_CONFIG, [unset("mouse.dpi")])?
+    assert parse_config(next)?.dpi is .None && value(next, "mouse.dpi")? == "\"keep\""
+    assert change_settings(next, [unset("mouse.dpi")])? == next
+}
+
+test "the ring grows, shrinks and changes in place" {
+    let slots = parse_config(DEFAULT_CONFIG)?.slots.clone()
+    assert write_slots(DEFAULT_CONFIG, slots)? == DEFAULT_CONFIG
+    slots.push(new_slot("app:Notes", .None, .Some("note.text"))?)
+    let grown = write_slots(DEFAULT_CONFIG, slots)?
+    assert grown.starts_with(DEFAULT_CONFIG.trim_end()) && parse_config(grown)?.slots == slots
+    let two: Vec<Slot> = [slots[8].clone(), slots[1].clone()]
+    let small = write_slots(grown, two)?
+    assert parse_config(small)?.slots == two && small.contains("# 2 to 12 slots")
+    assert parse_config(write_slots("", two)?)?.slots == two
+}
+
+test "changes as JSON" {
+    let changes = parse_changes("{\"mouse.dpi\": 800, \"ring.opacity\": 0.5, \"app.menu_bar\": false, \"buttons.thumb\": null, \"ring.slot\": [{\"action\": \"mute\"}, {\"action\": \"app:Notes\", \"label\": \"N\", \"icon\": \"star\"}]}")?
+    let c = parse_config(change_settings(DEFAULT_CONFIG, changes)?)?
+    assert c.dpi == .Some(800) && c.ring.opacity == 0.5 && !c.menu_bar && c.buttons[0] is .None
+    assert c.slots == [Slot { label: "Mute", icon: "speaker.slash", action: Action.Media(7) }, Slot { label: "N", icon: "star", action: Action.App("Notes") }]
+    for bad in ["[]", "{", "{\"mouse\": {\"dpi\": 800}}", "{\"mouse.dpi\": 1, \"mouse.dpi\": 2}", "{\"ring.slot\": [{\"action\": \"ring\"}]}", "{\"ring.slot\": [{\"name\": \"x\"}]}", "{\"ring.slot\": [{\"label\": \"X\"}]}", "{\"ring.slot\": [{\"action\": \"mute\", \"action\": \"back\"}]}"] {
+        assert (try { let _ = parse_changes(bad)?; "" } catch { ConfigError { msg } => msg }) != ""
+    }
+}

@@ -21,6 +21,7 @@ pub extern service Cf {
     fn number(n: Obj, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue"
     fn port_source(alloc: u64, port: Obj, order: i64) -> Obj = "CFMachPortCreateRunLoopSource"
     fn message_port(alloc: u64, name: Obj, callback: u64, context: u64, free_info: u64) -> Option<Obj> = "CFMessagePortCreateLocal"
+    fn remote_port(alloc: u64, name: Obj) -> Option<Obj> = "CFMessagePortCreateRemote"
     fn close_port(port: Obj) = "CFMessagePortInvalidate"
     fn run_loop() -> Obj = "CFRunLoopGetMain"
     fn add_source(rl: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource"

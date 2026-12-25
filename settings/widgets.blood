@@ -50,7 +50,7 @@ pub fn stamp(mut v: ui.View<Msg>, key: str, text: str, size: f32, ink: ui.Color,
 
 pub fn caps(mut v: ui.View<Msg>, key: str, text: str, color: ui.Color) {
     let style = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MONO), color: .Some(color) })
-    v.text(key, upper(text), style)
+    v.text(key, chouse.upper(text), style)
 }
 
 pub fn words(mut v: ui.View<Msg>, key: str, text: str, size: f32, color: ui.Color) {
@@ -159,12 +159,12 @@ pub fn action_button(mut v: ui.View<Msg>, key: str, about: str, a: chouse.Action
     })
     v.col(key, ui.Box { w, gap: 8.0, style }) { mut v =>
         v.on_click(move msg)
-        v.describe(0, if about.is_empty() { action_title(a) } else { "${about}: ${action_title(a)}" })
+        v.describe(0, if about.is_empty() { chouse.action_title(a) } else { "${about}: ${chouse.action_title(a)}" })
         if !about.is_empty() { caps(mut v, "about", about, dim()) }
         v.row("what", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.system_symbol("icon", action_icon(a), 20.0, 15.0, 1, .Color { color: if off { line() } else { red() } })
+            v.system_symbol("icon", chouse.action_icon(a), 20.0, 15.0, 1, .Color { color: if off { line() } else { red() } })
             let title = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(if off { dim() } else { bone() }), clip_children: true })
-            v.text_box("title", short(if off { "—" } else { action_title(a) }, 18), .Fill, .Hug, title)
+            v.text_box("title", short(if off { "—" } else { chouse.action_title(a) }, 18), .Fill, .Hug, title)
         }
     }
 }

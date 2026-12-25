@@ -4,16 +4,30 @@ namespace chouse
 pub const VERSION: str = "0.1.0"
 
 priv const USAGE: str = """
-    usage: chouse [command]
+    usage: chouse [command] [--json]
 
-      (none)       run the agent
-      settings     open the settings window
-      check        validate the configuration
-      doctor       show permissions, devices and conflicting programs
-      ring         show the ring for a few seconds
-      do ACTION    perform one action, e.g. chouse do key:cmd+c
-      config       print the default configuration
+      (none)                    run the agent
+      settings                  open the settings window
+      settings list             every setting: value, type, limits
+      settings get KEY          one setting, or those under KEY
+      settings set KEY VALUE    e.g. chouse settings set buttons.back.up key:cmd+t
+      settings unset KEY        back to the default; buttons.NAME goes back to macOS
+      settings apply FILE|-     a JSON object of KEY: VALUE, all or none; null unsets
+      actions                   what a button or a slot can do
+      ring                      show the ring for a few seconds
+      ring list
+      ring add ACTION [--label TEXT] [--icon SYMBOL] [--at N]
+      ring remove N
+      ring move FROM TO
+      do ACTION                 perform one action, e.g. chouse do key:cmd+c
+      check [FILE|-]            validate the configuration, or a draft
+      doctor                    show permissions, devices and conflicting programs
+      skill                     print the instructions for AI agents
+      skill install|uninstall   put them where agents find them, or take them away
+      config                    print the default configuration
       version
+
+    Every command but settings and ring on their own takes --json. Exit codes: 0 done, 1 refused, 2 misused.
 
     """
 
@@ -27,18 +41,41 @@ priv fn say(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("chouse: $s
 
 pub fn main() -> u8 fails { std.sys.IoError } {
     provide { System, std.Unsafe, Mac } {
-        let args = std.os.args()
+        let args: Vec<str> = []
+        let r = Reply { json: false }
+        for a in std.os.args() { if a == "--json" { r.json = true } else { args.push(a.clone()) } }
         let command = if args.len() > 0 { args[0].clone() } else { "" }
+        let rest: Vec<str> = []
+        for i in 1..std.num.max(args.len(), 1) { rest.push(args[i].clone()) }
         match command {
-            "" => run_agent()
-            "settings" => if open_settings() { 0 } else { 1 }
-            "check" => check_config()
-            "doctor" => doctor()
-            "ring" => preview_ring()
-            "do" => do_action(if args.len() > 1 { args[1].clone() } else { "" })
-            "config" => { std.sys.Stdio.write_out(DEFAULT_CONFIG)?; 0 }
-            "version" | "--version" => { std.sys.Stdio.write_out("chouse $VERSION\n")?; 0 }
-            _ => { std.sys.Stdio.eprintln(USAGE); 2 }
+            "" => if r.json { r.fail_with(MISUSED, "expected a command; see chouse help") } else { run_agent() }
+            "check" => check_command(r, rest)
+            "settings" => if rest.is_empty() {
+                if r.json { r.fail_with(MISUSED, SETTINGS_USAGE) } else if open_settings() { 0 } else { 1 }
+            } else { settings_command(r, rest) }
+            "actions" => actions_command(r, rest)
+            "skill" => skill_command(r, rest)
+            "doctor" => doctor(r, rest)
+            "ring" => if rest.is_empty() {
+                if r.json { r.fail_with(MISUSED, RING_USAGE) } else { preview_ring() }
+            } else { ring_command(r, rest) }
+            "do" => do_action(r, rest)
+            "config" => {
+                if !rest.is_empty() { return r.fail_with(MISUSED, "usage: chouse config [--json]") }
+                if r.json { out("{\"ok\":true,\"config\":${js(DEFAULT_CONFIG)}}") } else { std.sys.Stdio.write_out(DEFAULT_CONFIG)? }
+                0
+            }
+            "version" | "--version" => {
+                if !rest.is_empty() { return r.fail_with(MISUSED, "usage: chouse version [--json]") }
+                std.sys.Stdio.write_out(if r.json { "{\"ok\":true,\"version\":\"$VERSION\"}\n" } else { "chouse $VERSION\n" })?
+                0
+            }
+            "help" | "--help" | "-h" => {
+                if !rest.is_empty() { return r.fail_with(MISUSED, "usage: chouse help") }
+                std.sys.Stdio.write_out(USAGE)?
+                0
+            }
+            _ => { if r.json { return r.fail_with(MISUSED, "unknown command \"$command\"") }; std.sys.Stdio.eprintln(USAGE); 2 }
         }
     }
 }

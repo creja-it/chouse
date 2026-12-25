@@ -115,10 +115,33 @@ icons = "#111827"
 | `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
 | `none`, `ring` (only for `hold`) | |
 
-`chouse settings` opens the window, `check` validates the file, `ring` previews the ring,
-`do ACTION` tries an action and `doctor` looks for permissions, mice and conflicting programs. The
-binary is
-`/Applications/Chouse.app/Contents/MacOS/chouse`.
+### From the terminal
+
+```sh
+chouse settings list                                  # every setting, its value and its limits
+chouse settings set buttons.back.up "key:cmd+t"
+chouse settings unset buttons.back                    # back to macOS
+chouse settings apply setup.json                      # many at once, all or none
+chouse ring add "app:Notes" --icon note.text --at 0
+```
+
+`chouse settings` opens the window, `check` validates the file (or a draft), `ring` previews the
+ring, `do ACTION` tries an action and `doctor` looks for permissions, mice and conflicting programs;
+`chouse help` has the rest. Commands that answer take `--json`, and exit 0 when done, 1 when
+refused, 2 when misused. Homebrew puts `chouse` on your `PATH`, and `scripts/install.sh` links it in
+`~/.local/bin`; the binary is `/Applications/Chouse.app/Contents/MacOS/chouse`.
+
+### With an AI agent
+
+```sh
+chouse skill install
+```
+
+Then ask your agent: *"Set up my mouse with Chouse. Ask me how I work first."* The command puts one
+[skill](skills/chouse/SKILL.md) in `~/.agents/skills`, for Codex, Gemini CLI, Antigravity, OpenCode,
+Cursor and Copilot, and in `~/.claude/skills`, for Claude Code. `npx skills add creja-it/chouse`
+works too. For any other agent that can run commands: *"Run `chouse skill` and follow it to set up
+my mouse."*
 
 ## How it works
 

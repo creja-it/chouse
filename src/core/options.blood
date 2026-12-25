@@ -1,0 +1,341 @@
+/// Every setting by name, for whoever changes one without the window. Pure: text in, text out, with
+/// the comments and the layout kept. `parse_config` has the last word on every change.
+namespace chouse
+
+/// One setting: `scroll.mouse.lines`.
+@derive(Eq, Show)
+pub struct Setting {
+    pub key: str
+    /// `boolean`, `integer`, `number`, `color`, `action`, `text` or `slots`.
+    pub kind: str
+    pub lo: f64 = 0.0
+    pub hi: f64 = 0.0
+    /// A word accepted besides a number.
+    pub words: Vec<str> = []
+    /// What leaving it out means, in TOML; empty for a button macOS handles.
+    pub default: str = ""
+    pub about: str
+}
+
+pub struct Row { pub setting: Setting, pub value: Option<toml.Value> }
+
+pub enum Given {
+    /// Back to the default.
+    Unset
+    /// As typed; the setting's kind says how to read it.
+    Typed(str)
+    Slots(Vec<Slot>)
+}
+
+pub struct Change { pub key: str, pub to: Given }
+
+pub const GESTURES: [str; 6] = ["tap", "left", "right", "up", "down", "hold"]
+pub const MAX_SLOTS: u64 = 12
+pub const APPS: str = "scroll.mouse.apps."
+pub const SLOTS: str = "ring.slot"
+
+priv const GESTURE_NOTES: [str; 6] = ["a click", "press and swipe left", "press and swipe right", "press and swipe up", "press and swipe down", "a long press; \"ring\" opens the action ring"]
+
+priv fn flag(key: str, default: str, about: str) -> Setting {
+    Setting { key: key.clone(), kind: "boolean", default: default.clone(), about: about.clone() }
+}
+priv fn whole(key: str, lo: f64, hi: f64, default: str, about: str) -> Setting {
+    Setting { key: key.clone(), kind: "integer", lo, hi, default: default.clone(), about: about.clone() }
+}
+priv fn decimal(key: str, lo: f64, hi: f64, default: str, about: str) -> Setting {
+    Setting { key: key.clone(), kind: "number", lo, hi, default: default.clone(), about: about.clone() }
+}
+priv fn ink(key: str, default: str, about: str) -> Setting {
+    Setting { key: key.clone(), kind: "color", default: "\"$default\"", about: about.clone() }
+}
+
+/// Every setting that always exists. Apps and ring slots come and go.
+pub fn all_settings() -> Vec<Setting> {
+    let all: Vec<Setting> = [
+        flag("app.menu_bar", "true", "the icon in the menu bar"),
+        flag("scroll.mouse.reverse_vertical", "true", "mouse wheel direction, against the macOS setting"),
+        flag("scroll.mouse.reverse_horizontal", "true", "thumb wheel direction, against the macOS setting"),
+        whole("scroll.mouse.lines", 0.0, 100.0, "2", "lines per wheel notch; 0 keeps macOS acceleration"),
+        decimal("scroll.mouse.horizontal_speed", 0.01, 100.0, "3.0", "thumb wheel multiplier"),
+        flag("scroll.trackpad.reverse_vertical", "false", "trackpad direction, against the macOS setting"),
+        flag("scroll.trackpad.reverse_horizontal", "false", "trackpad horizontal direction, against the macOS setting"),
+        decimal("scroll.trackpad.speed", 0.01, 100.0, "1.0", "trackpad multiplier"),
+        Setting { words: ["keep"], ..whole("mouse.dpi", 200.0, 8000.0, "\"keep\"", "pointer resolution; \"keep\" leaves the mouse as it is") },
+        Setting { words: ["ratchet", "keep"], ..whole("mouse.smart_shift", 1.0, 50.0, "\"keep\"", "\"ratchet\" is always notched; a number spins free above that speed; \"keep\" leaves the mouse as it is") },
+        whole("gestures.hold_ms", 50.0, 5000.0, "250", "how long is a long press, in milliseconds"),
+        decimal("gestures.threshold", 1.0, 5000.0, "40", "how far is a swipe"),
+    ]
+    for button in BUTTON_NAMES {
+        for g in 0..GESTURES.len() {
+            all.push(Setting { key: "buttons.$button.${GESTURES[g]}", kind: "action", about: GESTURE_NOTES[g].clone() })
+        }
+    }
+    all.push(ink("ring.accent", "#DC1F3A", "the drop on the chosen icon"))
+    all.push(ink("ring.background", "#0A0A0A", "the ring's background"))
+    all.push(ink("ring.icons", "#F2F2F2", "the ring's icons"))
+    all.push(decimal("ring.opacity", 0.1, 1.0, "0.96", "the background's opacity"))
+    all.push(decimal("ring.radius", 60.0, 300.0, "105", "from the centre to the icons"))
+    all
+}
+
+/// A limit of `s` as its value would be written.
+pub fn Setting.limit(s: Setting, v: f64) -> str { if s.kind == "number" { "$v" } else { "${v.to_i64()}" } }
+
+priv fn app_setting(bundle: str) -> Setting {
+    Setting { key: "$APPS$bundle", kind: "integer", hi: 100.0, about: "lines per wheel notch in this app" }
+}
+priv fn slots_setting() -> Setting {
+    Setting { key: SLOTS, kind: "slots", lo: 2.0, hi: MAX_SLOTS.to_f64(), default: "[]", about: "the ring's shortcuts, clockwise from the top: label, icon (an SF Symbol) and action" }
+}
+
+/// Finds the setting called `key`. An app's bundle id may be quoted or not.
+pub fn find_setting(key: str) -> Setting fails { ConfigError } {
+    for s in all_settings() { if s.key == key { return s.clone() } }
+    if key == SLOTS { return slots_setting() }
+    for name in BUTTON_NAMES {
+        if key == "buttons.$name" { fail ConfigError { msg: "$key: pick a gesture like $key.tap, or unset $key" } }
+    }
+    if key.starts_with(APPS) {
+        let raw = key[APPS.len()..].clone()
+        let bundle = if raw.starts_with("\"") && raw.ends_with("\"") && raw.len() >= 2 { raw[1..raw.len() - 1].clone() } else { raw }
+        let plain = !bundle.is_empty()
+        for i in 0..bundle.len() {
+            let c = bundle.byte(i)
+            if c <= 32 || c == '"' || c == '\\' || c >= 127 { plain = false }
+        }
+        if plain { return app_setting(bundle) }
+    }
+    fail ConfigError { msg: "$key: unknown setting" }
+}
+
+pub fn app_path(bundle: str) -> str { "scroll.mouse.apps.\"$bundle\"" }
+
+/// Where a setting is in the file.
+priv fn file_path(s: Setting) -> str {
+    if s.key.starts_with(APPS) { app_path(s.key[APPS.len()..]) } else { s.key.clone() }
+}
+
+priv fn bad_toml(e: toml.Error) -> ConfigError { ConfigError { msg: "line ${e.line}, column ${e.col}: ${e.msg}" } }
+priv fn refused(e: toml.EditError) -> ConfigError {
+    match e {
+        .Parse { error } => bad_toml(error)
+        .NotFound { path } => ConfigError { msg: "$path: not in the file" }
+        .Conflict { path, msg } => ConfigError { msg: "$path: can't be changed where it is, edit the file instead ($msg)" }
+    }
+}
+
+priv fn read_toml(text: str) -> toml.Value fails { ConfigError } {
+    try { toml.parse(text)? } catch { toml.Error { line, col, offset, msg } => fail bad_toml(toml.Error { line, col, offset, msg }) }
+}
+
+/// Every setting with the value in force. `.None` is a gesture of a button macOS handles.
+pub fn list_settings(text: str) -> Vec<Row> fails { ConfigError } {
+    let c = parse_config(text)?
+    let doc = read_toml(text)?
+    let rows: Vec<Row> = []
+    for s in all_settings() {
+        let value = try { doc.clone().query(s.key)? } catch { toml.Error { .. } => .None }
+        if value is .None {
+            let default = if s.kind == "action" { if is_handled(c, s.key) { "\"none\"" } else { "" } } else { s.default.clone() }
+            if !default.is_empty() { value = scalar(default) }
+        }
+        rows.push(Row { setting: s.clone(), value: move value })
+        if s.key == "scroll.mouse.horizontal_speed" {
+            for a in c.apps { rows.push(Row { setting: app_setting(a.bundle), value: .Some(toml.Value.Int { v: a.lines }) }) }
+        }
+    }
+    let slots: Vec<toml.Value> = []
+    for s in c.slots {
+        slots.push(toml.Value.Table { entries: [
+            toml.Entry { key: "label", value: toml.Value.Str { v: s.label.clone() } },
+            toml.Entry { key: "icon", value: toml.Value.Str { v: s.icon.clone() } },
+            toml.Entry { key: "action", value: toml.Value.Str { v: action_text(s.action) } },
+        ] })
+    }
+    rows.push(Row { setting: slots_setting(), value: .Some(toml.Value.Array { items: move slots }) })
+    rows
+}
+
+/// Whether Chouse handles the button of `buttons.NAME.GESTURE`.
+priv fn is_handled(c: Config, key: str) -> bool {
+    for i in 0..BUTTON_COUNT { if key.starts_with("buttons.${BUTTON_NAMES[i]}.") { return c.buttons[i] is .Some(_) } }
+    false
+}
+
+/// Reads one TOML value, if that is all `text` is.
+priv fn scalar(text: str) -> Option<toml.Value> {
+    let doc = try { toml.parse("v = $text")? } catch { toml.Error { .. } => return .None }
+    if !(doc is .Table(entries) && entries.len() == 1) { return .None }
+    doc.get("v")
+}
+
+/// A number or a yes/no as it is; anything else in quotes, for `parse_config` to judge.
+priv fn put(s: Setting, value: str) -> toml.EditOp {
+    let clean = !value.contains("#") && !value.contains("\n") && !value.contains("\r") && value.trim() == value
+    let bare = clean && s.kind != "action" && s.kind != "color" && scalar(value) is .Some(v) && (v is .Bool(_) || v is .Int(_) || v is .Float(_))
+    .Set { path: file_path(s), raw_value: value.clone(), as_string: !bare }
+}
+
+/// Applies `changes` whole or not at all, and returns the new text.
+pub fn change_settings(text: str, changes: Vec<Change>) -> str fails { ConfigError } {
+    let before = parse_config(text)?
+    let next = text.clone()
+    for i in 0..BUTTON_COUNT {
+        // Taking a button over must not take its ordinary press away.
+        let button = "buttons.${BUTTON_NAMES[i]}"
+        let unsets = false
+        let touches = false
+        let wants = false
+        let says = false
+        for c in changes {
+            if c.key == button && c.to is .Unset { unsets = true }
+            else if c.key.starts_with("$button.") {
+                touches = true
+                if c.key == "$button.tap" && c.to is .Typed(_) { says = true }
+                else if c.to is .Typed(_) { wants = true }
+            }
+        }
+        if unsets && touches { fail ConfigError { msg: "$button: can't unset the button and change its gestures at once" } }
+        if before.buttons[i] is .None && wants && !says { next = edit_text(next, "$button.tap", .Typed(usual_tap(i)))? }
+    }
+    for c in changes { next = edit_text(next, c.key, c.to)? }
+    let _ = parse_config(next)?
+    next
+}
+
+priv fn edit_text(text: str, key: str, to: Given) -> str fails { ConfigError } {
+    if to is .Unset {
+        for name in BUTTON_NAMES { if key == "buttons.$name" { return try { remove_table(text, key)? } catch { e => fail refused(e) } } }
+    }
+    let s = find_setting(key)?
+    match to {
+        .Slots(slots) => {
+            if s.kind != "slots" { fail ConfigError { msg: "$key: isn't a list" } }
+            write_slots(text, slots)?
+        }
+        .Typed(value) => {
+            if s.kind == "slots" { fail ConfigError { msg: "$key: use `chouse ring add`, `remove` or `move`, or `chouse settings apply`" } }
+            try { toml.edit(text, [put(s, value)])? } catch { e => fail refused(e) }
+        }
+        .Unset => try { toml.edit(text, [toml.EditOp.Del { path: file_path(s), if_exists: true }])? } catch { e => fail refused(e) }
+    }
+}
+
+/// Deletes a table, but not the comments above it: they may be about the ones after it too.
+pub fn remove_table(text: str, path: str) -> str fails { toml.EditError } {
+    let next = toml.edit(text, [toml.EditOp.Del { path: path.clone(), if_exists: true }])?
+    let above = ""
+    let notes = ""
+    let found = for line in text.split("\n") {
+        if line.trim() == "[$path]" { break true }
+        if line.trim().starts_with("#") { notes.push("$line\n") } else {
+            above.push("$notes$line\n")
+            notes = ""
+        }
+    } else { false }
+    if !found { return next }
+    // The blank lines around the hole may have gone too.
+    above = above.trim_end().clone()
+    if !notes.is_empty() && next.starts_with(above) {
+        let after = next[above.len()..].trim_start().clone()
+        let gap = if above.is_empty() { "" } else { "\n\n" }
+        if !after.starts_with(notes) { next = "$above$gap$notes${if after.is_empty() { "" } else { "\n" }}$after" }
+    }
+    next
+}
+
+/// What a press does on a mouse without Chouse, as far as Chouse can do it.
+pub fn usual_tap(button: u64) -> str {
+    match button {
+        2 => "middle_click"
+        3 => "back"
+        4 => "forward"
+        _ => "mission_control"
+    }
+}
+
+pub fn put_slot(mut ops: Vec<toml.EditOp>, at: u64, slot: Slot) {
+    ops.push(.Set { path: "$SLOTS[$at].label", raw_value: slot.label.clone(), as_string: true })
+    ops.push(.Set { path: "$SLOTS[$at].icon", raw_value: slot.icon.clone(), as_string: true })
+    ops.push(.Set { path: "$SLOTS[$at].action", raw_value: action_text(slot.action), as_string: true })
+}
+
+/// Makes the ring's slots `slots`, touching only those that differ.
+pub fn write_slots(text: str, slots: Vec<Slot>) -> str fails { ConfigError } {
+    let old = parse_config(text)?.slots
+    let ops: Vec<toml.EditOp> = []
+    for i in 0..std.num.min(old.len(), slots.len()) { if old[i] != slots[i] { put_slot(mut ops, i, slots[i]) } }
+    let last = old.len()
+    while last > slots.len() {
+        last -= 1
+        ops.push(.Del { path: "$SLOTS[$last]", if_exists: true })
+    }
+    let next = try { toml.edit(text, ops)? } catch { e => fail refused(e) }
+    for i in old.len()..std.num.max(old.len(), slots.len()) {
+        if !next.is_empty() && !next.ends_with("\n") { next.push("\n") }
+        let s = slots[i]
+        next.push("\n[[ring.slot]]\nlabel = ${quoted(s.label)}\nicon = ${quoted(s.icon)}\naction = ${quoted(action_text(s.action))}\n")
+    }
+    next
+}
+
+priv fn quoted(s: str) -> str { toml.format_toml_string(s) }
+
+/// Reads what `chouse settings apply` takes: `{"mouse.dpi": 800, "buttons.back": null}`.
+pub fn parse_changes(json: str) -> Vec<Change> fails { ConfigError } {
+    let doc = try { std.json.decode<std.json.Value>(json)? } catch { std.json.Bad { at, .. } => fail ConfigError { msg: "not valid JSON, at byte $at" } }
+    let .Object { keys, values } = doc else { fail ConfigError { msg: "expected a JSON object of setting: value" } }
+    let changes: Vec<Change> = []
+    for i in 0..keys.len() {
+        let key = keys[i].clone()
+        for c in changes { if c.key == key { fail ConfigError { msg: "$key: given twice" } } }
+        let to: Given = match values[i] {
+            .Null => .Unset
+            .Bool { value } => .Typed(if value { "true" } else { "false" })
+            .Number { .. } => .Typed(std.json.encode(values[i]))
+            .Str { value } => .Typed(value.clone())
+            .List { items } => {
+                let slots: Vec<Slot> = []
+                for j in 0..items.len() { slots.push(read_slot(items[j], j)?) }
+                .Slots(move slots)
+            }
+            .Object { .. } => fail ConfigError { msg: "$key: write each setting with its whole name, like \"mouse.dpi\"" }
+        }
+        changes.push(Change { key, to })
+    }
+    changes
+}
+
+priv fn read_slot(v: std.json.Value, at: u64) -> Slot fails { ConfigError } {
+    let .Object { keys, values } = v else { fail ConfigError { msg: "$SLOTS[$at]: expected label, icon and action" } }
+    let label: Option<str> = .None
+    let icon: Option<str> = .None
+    let action: Option<str> = .None
+    for i in 0..keys.len() {
+        let .Str { value } = values[i] else { fail ConfigError { msg: "$SLOTS[$at].${keys[i]}: expected text" } }
+        match keys[i] {
+            "label" => {
+                if label is .Some(_) { fail ConfigError { msg: "$SLOTS[$at].label: given twice" } }
+                label = .Some(value.clone())
+            }
+            "icon" => {
+                if icon is .Some(_) { fail ConfigError { msg: "$SLOTS[$at].icon: given twice" } }
+                icon = .Some(value.clone())
+            }
+            "action" => {
+                if action is .Some(_) { fail ConfigError { msg: "$SLOTS[$at].action: given twice" } }
+                action = .Some(value.clone())
+            }
+            _ => fail ConfigError { msg: "$SLOTS[$at]: unknown key \"${keys[i]}\"" }
+        }
+    }
+    let .Some(act) = action else { fail ConfigError { msg: "$SLOTS[$at]: missing action" } }
+    new_slot(act, move label, move icon)?
+}
+
+/// A slot named and drawn after its action, unless told otherwise.
+pub fn new_slot(action: str, move label: Option<str>, move icon: Option<str>) -> Slot fails { ConfigError } {
+    let .Some(a) = parse_action(action) else { fail ConfigError { msg: "$SLOTS: unknown action \"$action\"" } }
+    if a == Action.Ring { fail ConfigError { msg: "$SLOTS: a slot can't open the ring" } }
+    Slot { label: label ?? action_title(a), icon: icon ?? action_icon(a), action: a }
+}
