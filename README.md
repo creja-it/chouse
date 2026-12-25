@@ -4,7 +4,7 @@
 
 **Mouse Manipulation, written in Blood.**
 
-[![CI](https://github.com/luciococorullo/chouse/actions/workflows/ci.yml/badge.svg)](https://github.com/luciococorullo/chouse/actions/workflows/ci.yml)
+[![CI](https://github.com/creja-it/chouse/actions/workflows/ci.yml/badge.svg)](https://github.com/creja-it/chouse/actions/workflows/ci.yml)
 
 <img src="assets/ring.png" width="720" alt="The action ring in red ink on black and in blue ink on paper, with a drop on the chosen icon">
 
@@ -31,7 +31,7 @@ You need macOS 15+ on Apple Silicon, the Xcode Command Line Tools and
 [Blood](https://github.com/anomalyco/blood#get-started) 0.0.22.
 
 ```sh
-git clone https://github.com/luciococorullo/chouse && cd chouse
+git clone https://github.com/creja-it/chouse && cd chouse
 sh scripts/install.sh
 ```
 
