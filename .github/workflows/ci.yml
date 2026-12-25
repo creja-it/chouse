@@ -10,7 +10,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 env:
-  BLOOD_VERSION: 0.0.22
+  BLOOD_VERSION: 0.0.23
 jobs:
   check:
     name: check and test
@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          path: ~/.cache/blood/pkgs
+          path: ~/.cache/blood/v1/pkgs
           key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
       - name: Install Blood
         run: |
@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          path: ~/.cache/blood/pkgs
+          path: ~/.cache/blood/v1/pkgs
           key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
       # Cross-compiling from Linux re-proves the stdlib for macOS; caching k2-std avoids ~10s of
       # repeated work per run and holds only toolchain stdlib proofs, never project code.

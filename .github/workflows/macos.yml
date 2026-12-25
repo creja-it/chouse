@@ -11,7 +11,7 @@ concurrency:
   group: macos-${{ github.ref }}
   cancel-in-progress: true
 env:
-  BLOOD_VERSION: 0.0.22
+  BLOOD_VERSION: 0.0.23
 jobs:
   bundle:
     runs-on: macos-15
@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          path: ~/.cache/blood/pkgs
+          path: ~/.cache/blood/v1/pkgs
           key: blood-pkgs-${{ runner.os }}-${{ hashFiles('package.lock') }}
       - name: Install Blood
         run: |
