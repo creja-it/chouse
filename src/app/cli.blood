@@ -1,0 +1,297 @@
+/// The commands that read and change the configuration, for people, scripts and agents. Each takes
+/// `--json`, is safe to repeat, and exits 0 when done, 1 when refused and 2 when misused.
+namespace chouse
+
+/// How to answer: words, or one JSON object on standard output.
+@derive(Copy)
+pub struct Reply { pub json: bool }
+
+pub const DONE: u8 = 0
+pub const REFUSED: u8 = 1
+pub const MISUSED: u8 = 2
+
+pub fn out(s: str) needs { std.sys.Stdio } {
+    // Whoever was reading may have left.
+    try { std.sys.Stdio.write_out("$s\n")? } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn js(s: str) -> str { std.json.encode(s) }
+
+pub fn Reply.fail_with(r: Reply, code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
+    if r.json { out("{\"ok\":false,\"error\":${js(msg)}}") } else { std.sys.Stdio.eprintln("chouse: $msg") }
+    code
+}
+
+priv fn json_value(v: Option<toml.Value>) -> str { if v is .Some(x) { toml.encode_json(x, false) } else { "null" } }
+
+/// Text as it is, anything else as JSON writes it.
+priv fn plain_value(v: Option<toml.Value>) -> str {
+    match v {
+        .None => "(macOS)"
+        .Some(x) => if x is .Str(s) { s.clone() } else { toml.encode_json(x, false) }
+    }
+}
+
+priv fn json_row(r: Row) -> str {
+    let s = r.setting
+    let o = "{\"key\":${js(s.key)},\"value\":${json_value(r.value)},\"type\":${js(s.kind)}"
+    if s.hi > 0.0 { o.push(",\"min\":${s.limit(s.lo)},\"max\":${s.limit(s.hi)}") }
+    if s.words.len() > 0 { o.push(",\"or\":${std.json.encode(s.words)}") }
+    o.push(",\"about\":${js(s.about)}}")
+    o
+}
+
+/// The text of the file, or the default configuration if there isn't one yet. Never writes.
+priv fn open_file(r: Reply, path: str) -> Result<str, u8> needs { std.sys.Fs, std.sys.Stdio } {
+    try { .Ok(read_text_or_default(path)?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => .Err(r.fail_with(REFUSED, "can't read $path"))
+    }
+}
+
+/// `path`, or standard input for `-`.
+priv fn read_input(r: Reply, path: str) -> Result<str, u8> needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        if path != "-" { return .Ok(std.sys.Fs.read_text(path)?) }
+        let b = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut b)? > 0 {}
+        .Ok(b.to_str()?)
+    } catch { std.sys.IoError { .. } | std.Malformed { .. } => .Err(r.fail_with(REFUSED, "can't read $path")) }
+}
+
+pub const SETTINGS_USAGE: str = "usage: chouse settings [list | get KEY | set KEY VALUE | unset KEY | apply FILE|-] [--json]"
+
+pub fn settings_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, Cf, Ui } {
+    let n = args.len()
+    match args[0] {
+        "list" if n == 1 => show_settings(r, "")
+        "get" if n == 2 => show_settings(r, args[1])
+        "set" if n == 3 => change_file(r, [Change { key: args[1].clone(), to: .Typed(args[2].clone()) }])
+        "unset" if n == 2 => change_file(r, [Change { key: args[1].clone(), to: .Unset }])
+        "apply" if n == 2 => {
+            let json = match read_input(r, args[1]) { .Ok(t) => t.clone(), .Err(code) => return code }
+            let changes = try { parse_changes(json)? } catch { ConfigError { msg } => return r.fail_with(REFUSED, msg) }
+            change_file(r, changes)
+        }
+        _ => r.fail_with(MISUSED, SETTINGS_USAGE)
+    }
+}
+
+/// The setting called `wanted`, or those under it; all of them for "".
+priv fn show_settings(r: Reply, wanted: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let path = config_path()
+    let text = match open_file(r, path) { .Ok(t) => t.clone(), .Err(code) => return code }
+    let rows = try { list_settings(text)? } catch { ConfigError { msg } => return r.fail_with(REFUSED, "$path: $msg") }
+    let key = wanted.replace("\"", "").clone()
+    let found: Vec<str> = []
+    for row in rows {
+        let name = row.setting.key.clone()
+        if key.is_empty() || name == key || name.starts_with("$key.") {
+            if r.json { found.push(json_row(row)) }
+            else if name == key { found.push(plain_value(row.value)) }
+            else { found.push("$name = ${plain_value(row.value)}") }
+        }
+    }
+    if found.is_empty() && key != "scroll.mouse.apps" {
+        return r.fail_with(REFUSED, "$wanted: unknown setting, or nothing set there")
+    }
+    if r.json { out("{\"ok\":true,\"file\":${js(path)},\"settings\":[${std.text.join(found, ",")}]}") }
+    else if !found.is_empty() { out(std.text.join(found, "\n")) }
+    DONE
+}
+
+priv fn change_file(r: Reply, changes: Vec<Change>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, Cf, Ui } {
+    let path = config_path()
+    let text = match open_file(r, path) { .Ok(t) => t.clone(), .Err(code) => return code }
+    try { save(r, path, text, change_settings(text, changes)?) } catch { ConfigError { msg } => r.fail_with(REFUSED, msg) }
+}
+
+/// Writes `next` if it says something else than `text`, and tells what changed.
+priv fn save(r: Reply, path: str, text: str, next: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, Cf, Ui } {
+    let changes: Vec<str> = []
+    try {
+        let old = parse_config(text)?
+        for s in parse_config(next)?.slots {
+            let had = false
+            for o in old.slots { if o.icon == s.icon { had = true } }
+            if !had && !has_symbol(s.icon) { fail ConfigError { msg: "$SLOTS: no SF Symbol is called \"${s.icon}\"" } }
+        }
+        let before = list_settings(text)?
+        let after = list_settings(next)?
+        for a in after {
+            let was = "null"
+            for b in before { if b.setting.key == a.setting.key { was = json_value(b.value) } }
+            if was == json_value(a.value) { continue }
+            changes.push(if r.json { "{\"key\":${js(a.setting.key)},\"from\":$was,\"to\":${json_value(a.value)}}" } else { "${a.setting.key} = ${plain_value(a.value)}" })
+        }
+        for b in before {
+            let kept = false
+            for a in after { if a.setting.key == b.setting.key { kept = true } }
+            if !kept { changes.push(if r.json { "{\"key\":${js(b.setting.key)},\"from\":${json_value(b.value)},\"to\":null}" } else { "${b.setting.key} removed" }) }
+        }
+    } catch { ConfigError { msg } => return r.fail_with(REFUSED, msg) }
+    if next != text {
+        try { save_text(path, next)? } catch { std.sys.IoError { .. } => return r.fail_with(REFUSED, "can't write $path") }
+    }
+    if r.json { out("{\"ok\":true,\"file\":${js(path)},\"changes\":[${std.text.join(changes, ",")}]}") }
+    else { out(if changes.is_empty() { "nothing to change" } else { std.text.join(changes, "\n") }) }
+    DONE
+}
+
+priv fn has_symbol(name: str) -> bool needs { Cf, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    with_string(name) { n => Ui.symbol(Ui.image(), n, .None) } is .Some(_)
+}
+
+pub const RING_USAGE: str = "usage: chouse ring [list | add ACTION [--label TEXT] [--icon SYMBOL] [--at N] | remove N | move FROM TO] [--json]"
+
+priv fn bad_slot(count: u64) -> str {
+    if count == 0 { "the ring has no slots" } else { "there are $count slots, counted from 0" }
+}
+
+/// The slots, counted from 0 at the top, clockwise.
+pub fn ring_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, Cf, Ui } {
+    let path = config_path()
+    let text = match open_file(r, path) { .Ok(t) => t.clone(), .Err(code) => return code }
+    let slots = try { parse_config(text)?.slots.clone() } catch { ConfigError { msg } => return r.fail_with(REFUSED, "$path: $msg") }
+    let n = args.len()
+    match args[0] {
+        "list" if n == 1 => {
+            if r.json { return show_settings(r, SLOTS) }
+            for i in 0..slots.len() { out("$i  ${slots[i].label}  ${slots[i].icon}  ${action_text(slots[i].action)}") }
+            DONE
+        }
+        "add" if n >= 2 && n % 2 == 0 => {
+            let label: Option<str> = .None
+            let icon: Option<str> = .None
+            let at = slots.len()
+            let i: u64 = 2
+            while i < n {
+                match args[i] {
+                    "--label" => label = .Some(args[i + 1].clone())
+                    "--icon" => icon = .Some(args[i + 1].clone())
+                    "--at" => match place_of(args[i + 1], slots.len() + 1) { .Some(p) => at = p, .None => return r.fail_with(MISUSED, "--at: expected 0 to ${slots.len()}") }
+                    _ => return r.fail_with(MISUSED, RING_USAGE)
+                }
+                i += 2
+            }
+            let slot = try { new_slot(args[1], move label, move icon)? } catch { ConfigError { msg } => return r.fail_with(REFUSED, msg) }
+            let next: Vec<Slot> = []
+            for k in 0..slots.len() {
+                if k == at { next.push(slot.clone()) }
+                next.push(slots[k].clone())
+            }
+            if at == slots.len() { next.push(slot.clone()) }
+            change_file(r, [Change { key: SLOTS, to: .Slots(next) }])
+        }
+        "remove" if n == 2 => {
+            let .Some(at) = place_of(args[1], slots.len()) else { return r.fail_with(MISUSED, bad_slot(slots.len())) }
+            // Deleted where it is, so that notes next to the others stay with them.
+            let next = try { toml.edit(text, [toml.EditOp.Del { path: "$SLOTS[$at]", if_exists: false }])? } catch { toml.EditError.Parse { .. } | toml.EditError.NotFound { .. } | toml.EditError.Conflict { .. } => return r.fail_with(REFUSED, "$path: edit the ring in the file instead") }
+            save(r, path, text, next)
+        }
+        "move" if n == 3 => {
+            let .Some(a) = place_of(args[1], slots.len()) else { return r.fail_with(MISUSED, bad_slot(slots.len())) }
+            let .Some(b) = place_of(args[2], slots.len()) else { return r.fail_with(MISUSED, bad_slot(slots.len())) }
+            let next: Vec<Slot> = []
+            for k in 0..slots.len() { if k != a { next.push(slots[k].clone()) } }
+            let done: Vec<Slot> = []
+            for k in 0..slots.len() {
+                if k == b { done.push(slots[a].clone()) } else { done.push(next[if k < b { k } else { k - 1 }].clone()) }
+            }
+            change_file(r, [Change { key: SLOTS, to: .Slots(done) }])
+        }
+        _ => r.fail_with(MISUSED, RING_USAGE)
+    }
+}
+
+priv fn place_of(s: str, count: u64) -> Option<u64> {
+    let n = try { std.num.parse_u64(s)? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if n < count { .Some(n) } else { .None }
+}
+
+/// Validates the configuration, or a draft of one, without applying it.
+pub fn check_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    if args.len() > 1 { return r.fail_with(MISUSED, "usage: chouse check [FILE|-] [--json]") }
+    let path = if args.len() == 1 { args[0].clone() } else { config_path() }
+    let read = if args.len() == 1 { read_input(r, path) } else { open_file(r, path) }
+    let text = match read { .Ok(t) => t.clone(), .Err(code) => return code }
+    try { let _ = parse_config(text)? } catch { ConfigError { msg } => return r.fail_with(REFUSED, "$path: $msg") }
+    if r.json { out("{\"ok\":true,\"file\":${js(path)}}") } else { out("$path is valid") }
+    DONE
+}
+
+pub fn actions_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    if !args.is_empty() { return r.fail_with(MISUSED, "usage: chouse actions [--json]") }
+    let forms = [
+        ("key:COMBO", "press keys: any of cmd, shift, alt, ctrl and exactly one key, like key:cmd+shift+4"),
+        ("app:NAME", "open an app by name, bundle id or path, like app:Safari"),
+        ("url:ADDRESS", "open a link, like url:https://example.com"),
+        ("shell:COMMAND", "run a command with /bin/sh, like shell:say hello"),
+    ]
+    let lines: Vec<str> = []
+    for name in PLAIN_ACTIONS {
+        let about = if name == "ring" { "Action ring, only as a button's hold" } else if parse_action(name) is .Some(a) { action_title(a) } else { "" }
+        lines.push(if r.json { "{\"action\":${js(name)},\"about\":${js(about)}}" } else { "$name  ($about)" })
+    }
+    for (form, about) in forms { lines.push(if r.json { "{\"action\":${js(form)},\"about\":${js(about)}}" } else { "$form  ($about)" }) }
+    let keys = key_names()
+    if r.json { out("{\"ok\":true,\"actions\":[${std.text.join(lines, ",")}],\"keys\":${std.json.encode(keys)}}") }
+    else { out("${std.text.join(lines, "\n")}\n\nkeys: ${std.text.join(keys, " ")}") }
+    DONE
+}
+
+/// Where agents look for skills: the shared folder, which Codex, Gemini, Antigravity, OpenCode,
+/// Cursor and Copilot read, and Claude Code's own.
+priv const SKILL_FOLDERS: [str; 2] = [".agents/skills/chouse", ".claude/skills/chouse"]
+
+priv fn is_symlink(path: str) -> bool needs { std.sys.Fs } {
+    try { let _ = std.sys.Fs.read_link(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Prints the instructions for agents, or puts them where agents find them.
+pub fn skill_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let command = if args.len() == 1 { args[0].clone() } else { "" }
+    if args.len() > 1 || (args.len() == 1 && command != "install" && command != "uninstall") {
+        return r.fail_with(MISUSED, "usage: chouse skill [install | uninstall] [--json]")
+    }
+    let text = try { std.sys.Fs.read_text("${bundle_dir()}/Resources/SKILL.md")? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return r.fail_with(REFUSED, "no skill next to this build; it's skills/chouse/SKILL.md in the source")
+    }
+    if command.is_empty() {
+        if r.json { out("{\"ok\":true,\"skill\":${js(text)}}") } else { out(text.trim_end()) }
+        return DONE
+    }
+    let home = std.sys.Env.var("HOME") ?? ""
+    if home.is_empty() { return r.fail_with(REFUSED, "HOME is not set") }
+    let files: Vec<str> = []
+    for folder in SKILL_FOLDERS {
+        let dir = "$home/$folder"
+        try {
+            if command == "install" {
+                if is_symlink(dir) && !std.sys.Fs.exists(dir)? { std.sys.Fs.remove(dir)? }
+                std.sys.Fs.make_dir_all(dir)?
+                std.sys.write_text("$dir/SKILL.md", text)?
+                files.push("$dir/SKILL.md")
+            } else if is_symlink(dir) {
+                std.sys.Fs.remove(dir)?
+                files.push(dir.clone())
+            } else if std.sys.Fs.exists("$dir/SKILL.md")? || is_symlink("$dir/SKILL.md") {
+                std.sys.Fs.remove("$dir/SKILL.md")?
+                if std.sys.Fs.list(dir)?.is_empty() { std.sys.Fs.remove_tree(dir)? }
+                files.push("$dir/SKILL.md")
+            }
+        } catch { std.sys.IoError { .. } => return r.fail_with(REFUSED, "can't write in $dir") }
+    }
+    if r.json { out("{\"ok\":true,\"files\":${std.json.encode(files)}}") }
+    else if files.is_empty() { out("nothing to remove") }
+    else { out("${if command == "install" { "installed" } else { "removed" }}\n${std.text.join(files, "\n")}") }
+    DONE
+}
+
+/// `Chouse.app/Contents`, also when started through a link on the `PATH`.
+pub fn bundle_dir() -> str needs { std.sys.Fs, std.sys.Process } {
+    let here = std.sys.Process.self_path() ?? ""
+    let real = std.sys.Fs.resolve(here) ?? here.clone()
+    std.path.parent(std.path.parent(real) ?? ".") ?? "."
+}

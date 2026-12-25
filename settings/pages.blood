@@ -121,7 +121,7 @@ priv fn buttons_page(s: State, mut v: ui.View<Msg>) {
                             _ => [4]
                         }
                         for g in cells {
-                            action_button(mut v, GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL }, .Pick(.Gesture { button: s.button, gesture: g }))
+                            action_button(mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL }, .Pick(.Gesture { button: s.button, gesture: g }))
                         }
                     }
                 }
@@ -193,7 +193,7 @@ priv fn ring_preview(s: State, mut v: ui.View<Msg>) {
                 let room = (c.radius - chouse.DROP * chouse.DROP_TIP) * 2.0 - 20.0
                 let rows = chouse.label_rows(s.config.slots[i].label, std.num.clamp((room / 7.8).to_i64(), 4, 40).to_u64())
                 for r in 0..rows.len() {
-                    stamp(mut v, "row$r", upper(rows[r]), (12.5 * k).to_f32(), rgb(c.accent), rgb(c.background), 17 + r)
+                    stamp(mut v, "row$r", chouse.upper(rows[r]), (12.5 * k).to_f32(), rgb(c.accent), rgb(c.background), 17 + r)
                 }
             }
         }
@@ -205,7 +205,7 @@ priv fn ring_page(s: State, mut v: ui.View<Msg>) {
         v.col("left", ui.Box { w: .Fixed { pt: PREVIEW.to_f32() }, h: .Fill, gap: 12.0, align: .Center }) { mut v =>
             ring_preview(s, mut v)
             v.row("add", ui.Box { justify: .Center }) { mut v =>
-                if s.config.slots.len() < MAX_SLOTS { button(mut v, "add", "Add a shortcut", .AddSlot) }
+                if s.config.slots.len() < chouse.MAX_SLOTS { button(mut v, "add", "Add a shortcut", .AddSlot) }
             }
         }
         v.col("right", ui.Box { h: .Fill, gap: 14.0 }) { mut v =>
@@ -353,7 +353,7 @@ priv fn scrolling_page(s: State, mut v: ui.View<Msg>) {
                 let a = s.config.apps[i]
                 v.row_ix(i, ui.Box { gap: 14.0, align: .Center, h: .Fixed { pt: 40.0 } }) { mut v =>
                     words(mut v, "name", a.bundle, 13.0, bone())
-                    lines(mut v, a.lines, 0, app_path(a.bundle))
+                    lines(mut v, a.lines, 0, chouse.app_path(a.bundle))
                     symbol_button(mut v, "remove", "trash", "Remove", true, .RemoveApp(a.bundle.clone()))
                 }
             }

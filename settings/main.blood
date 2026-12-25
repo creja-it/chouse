@@ -68,9 +68,7 @@ priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs 
 }
 
 priv fn State.write(mut s: State, path: str) needs { std.sys.Fs } {
-    // Through a symlink into a dotfiles folder, not over it.
-    let real = std.sys.Fs.resolve(path) ?? path.clone()
-    try { std.sys.Fs.write_atomic(real, s.text)? } catch { std.sys.IoError { .. } => s.notice = "Can't write $path" }
+    try { chouse.save_text(path, s.text)? } catch { std.sys.IoError { .. } => s.notice = "Can't write $path" }
 }
 
 priv fn installed_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
@@ -82,7 +80,7 @@ priv fn installed_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
             if e.name.ends_with(".app") && !e.name.starts_with(".") { found.push("$dir/${e.name}") }
         }
     }
-    found.sort_by { (a: str, b: str) -> std.Ordering => upper(app_name(a)).cmp(upper(app_name(b))) }
+    found.sort_by { (a: str, b: str) -> std.Ordering => chouse.upper(app_name(a)).cmp(chouse.upper(app_name(b))) }
     found
 }
 

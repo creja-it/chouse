@@ -35,8 +35,8 @@ in `src/core` does, and CI checks it.
 | `gesture` | One held button becomes a tap, a swipe, a long press or a ring selection. |
 | `hidpp` | The HID++ 2.0 conversation with a mouse. Takes and returns bytes; never opens a device. |
 | `scroll` | How a scroll event changes. |
-| `action` | What a button can do, and its text form. |
-| `config` | The settings, and the views of them that the other modules need. |
+| `action`, `names` | What a button can do, its text form, and how it is named and drawn. |
+| `config`, `options` | The settings, the views other modules need, and pure in-place edits by key. |
 | `config_parser`, `default_config` | TOML to `Config`, and the file written on first run. |
 | `ink`, `geometry` | The hand-inked shapes of the ring. |
 | `deadline` | The earlier of two optional deadlines. |
@@ -59,7 +59,8 @@ in `src/core` does, and CI checks it.
 |---|---|
 | `main` | The command line. |
 | `agent` | The background process. |
-| `commands` | `settings`, `check`, `doctor`, `ring` and `do`. |
+| `commands` | `settings` window, `doctor`, `ring` preview and `do`. |
+| `cli` | `settings list\|get\|set\|unset\|apply`, `ring list\|add\|remove\|move`, `actions`, `check` and `skill`. |
 | `config_file` | Finds, reads and watches `config.toml`. |
 
 ### `settings`
@@ -90,7 +91,12 @@ notices that the file changed.
 `src/macos/perform.blood`, a row in the README.
 
 **A configuration key.** A field in `src/core/config.blood`, its reading and limits in
-`config_parser.blood`, a commented line in `default_config.blood`, a control in `settings`, a test, the README.
+`config_parser.blood`, its metadata in `src/core/options.blood`, a commented line in
+`default_config.blood`, a control in `settings`, a test, the README.
+
+**Agent instructions.** `skills/chouse/SKILL.md` is bundled into the app and installed by
+`chouse skill install`. It points to `chouse settings list` and `chouse actions` rather than
+repeating them, and keeps only `name` and `description` in its frontmatter so every agent reads it.
 
 **Another mouse.** If it speaks HID++ 2.0 it may already work: run `chouse doctor`. The control ids
 of the buttons are in `src/core/hidpp.blood`, and the devices looked for in `src/macos/devices.blood`.

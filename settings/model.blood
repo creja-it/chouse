@@ -61,7 +61,6 @@ pub struct State {
     pub apps: Vec<str> = []
 }
 
-pub const GESTURES: [str; 6] = ["tap", "left", "right", "up", "down", "hold"]
 pub const COLORS: [str; 3] = ["accent", "background", "icons"]
 /// Accent, background, icons.
 pub const INKS: [[str; 3]; 4] = [
@@ -70,7 +69,6 @@ pub const INKS: [[str; 3]; 4] = [
     ["#F2B705", "#1C1917", "#F5F0E6"],
     ["#0F766E", "#F1F5F0", "#1C2B2A"],
 ]
-pub const MAX_SLOTS: u64 = 12
 
 pub fn gesture_action(b: chouse.Button, gesture: u64) -> chouse.Action {
     match gesture {
@@ -127,16 +125,6 @@ priv fn State.replace(mut s: State, move next: str) -> bool {
     } catch { chouse.ConfigError { msg } => { s.notice = msg; false } }
 }
 
-/// What a press does on a mouse without Chouse, as far as Chouse can do it.
-priv fn usual_tap(button: u64) -> str {
-    match button {
-        2 => "middle_click"
-        3 => "back"
-        4 => "forward"
-        _ => "mission_control"
-    }
-}
-
 /// Changes the configuration as `msg` asks. True when there is something new to write.
 pub fn State.change(mut s: State, msg: Msg) -> bool {
     match msg {
@@ -152,13 +140,13 @@ pub fn State.change(mut s: State, msg: Msg) -> bool {
         .MoveSlot { from, to } => {
             if from >= s.config.slots.len() || to >= s.config.slots.len() { return false }
             let ops: Vec<toml.EditOp> = []
-            put_slot(mut ops, to, s.config.slots[from])
-            put_slot(mut ops, from, s.config.slots[to])
+            chouse.put_slot(mut ops, to, s.config.slots[from])
+            chouse.put_slot(mut ops, from, s.config.slots[to])
             let done = s.edit(ops)
             if done { s.slot = .Some(to) }
             done
         }
-        .RemoveApp(bundle) => s.edit([delete(app_path(bundle))])
+        .RemoveApp(bundle) => s.edit([delete(chouse.app_path(bundle))])
         .Choose(action) => s.choose(action)
         .Color { which, text } => {
             s.colors[which] = text.clone()
@@ -170,55 +158,26 @@ pub fn State.change(mut s: State, msg: Msg) -> bool {
     }
 }
 
-pub fn app_path(bundle: str) -> str { "scroll.mouse.apps.\"$bundle\"" }
-
-priv fn put_slot(mut ops: Vec<toml.EditOp>, at: u64, slot: chouse.Slot) {
-    ops.push(set_text("ring.slot[$at].label", slot.label))
-    ops.push(set_text("ring.slot[$at].icon", slot.icon))
-    ops.push(set_text("ring.slot[$at].action", chouse.action_text(slot.action)))
-}
-
-/// Deletes a table, but not the comments above it: they may be about the ones after it too.
-priv fn State.remove_table(mut s: State, path: str) -> bool {
-    let next = try { toml.edit(s.text, [delete(path)])? } catch {
-        _ => { s.notice = "that part of the file can't be edited from here"; return false }
-    }
-    let above = ""
-    let notes = ""
-    for line in s.text.split("\n") {
-        if line.trim() == "[$path]" { break }
-        if line.trim().starts_with("#") { notes.push("$line\n") } else {
-            above.push("$notes$line\n")
-            notes = ""
-        }
-    }
-    // The blank lines around the hole may have gone too.
-    above = above.trim_end().clone()
-    if !notes.is_empty() && next.starts_with(above) {
-        let after = next[above.len()..].trim_start().clone()
-        let gap = if above.is_empty() { "" } else { "\n\n" }
-        if !after.starts_with(notes) { next = "$above$gap$notes${if after.is_empty() { "" } else { "\n" }}$after" }
-    }
-    s.replace(move next)
-}
-
 priv fn State.handle(mut s: State, button: u64, on: bool) -> bool {
     let name = chouse.BUTTON_NAMES[button]
     if !on {
         s.parked[button] = s.config.buttons[button].clone()
-        return s.remove_table("buttons.$name")
+        let next = try { chouse.remove_table(s.text, "buttons.$name")? } catch {
+            toml.EditError.Parse { .. } | toml.EditError.NotFound { .. } | toml.EditError.Conflict { .. } => { s.notice = "that part of the file can't be edited from here"; return false }
+        }
+        return s.replace(move next)
     }
     let .Some(b) = s.parked[button].clone() else {
-        return s.edit([set_text("buttons.$name.tap", usual_tap(button))])
+        return s.edit([set_text("buttons.$name.tap", chouse.usual_tap(button))])
     }
-    s.edit([set_text("buttons.$name.${GESTURES[g]}", chouse.action_text(gesture_action(b, g))) for g in 0..6])
+    s.edit([set_text("buttons.$name.${chouse.GESTURES[g]}", chouse.action_text(gesture_action(b, g))) for g in 0..6])
 }
 
 priv const NEW_LABEL: str = "New"
 priv const NEW_SLOT: str = "\n[[ring.slot]]\nlabel = \"New\"\nicon = \"star\"\naction = \"none\"\n"
 
 priv fn State.add_slot(mut s: State) -> bool {
-    if s.config.slots.len() >= MAX_SLOTS { return false }
+    if s.config.slots.len() >= chouse.MAX_SLOTS { return false }
     let next = s.text.clone()
     if !next.ends_with("\n") { next.push("\n") }
     next.push(NEW_SLOT)
@@ -238,22 +197,22 @@ priv fn State.choose(mut s: State, action: str) -> bool {
             let name = chouse.BUTTON_NAMES[button]
             // Taking a button over must not take its ordinary press away.
             if s.config.buttons[button] is .None && gesture != 0 {
-                ops.push(set_text("buttons.$name.tap", usual_tap(button)))
+                ops.push(set_text("buttons.$name.tap", chouse.usual_tap(button)))
             }
-            ops.push(set_text("buttons.$name.${GESTURES[gesture]}", action))
+            ops.push(set_text("buttons.$name.${chouse.GESTURES[gesture]}", action))
         }
         .Slot { index } => {
             let old = s.config.slots[index].clone()
             ops.push(set_text("ring.slot[$index].action", action))
             // A label and an icon nobody chose follow the action.
-            if old.label == NEW_LABEL || old.label == action_title(old.action) {
+            if old.label == NEW_LABEL || old.label == chouse.action_title(old.action) {
                 if chouse.parse_action(action) is .Some(a) {
-                    ops.push(set_text("ring.slot[$index].label", action_title(a)))
-                    ops.push(set_text("ring.slot[$index].icon", action_icon(a)))
+                    ops.push(set_text("ring.slot[$index].label", chouse.action_title(a)))
+                    ops.push(set_text("ring.slot[$index].icon", chouse.action_icon(a)))
                 }
             }
         }
-        .AppLines => ops.push(set(app_path(action), "${std.num.max(s.config.mouse.lines, 1)}"))
+        .AppLines => ops.push(set(chouse.app_path(action), "${std.num.max(s.config.mouse.lines, 1)}"))
     }
     let done = s.edit(ops)
     if s.notice.is_empty() { s.picker = .None }
@@ -271,107 +230,6 @@ pub fn color_text(c: chouse.Rgb) -> str {
         for d in [n >> 4, n & 15] { s.push("0123456789ABCDEF"[d..d + 1]) }
     }
     s
-}
-
-pub fn action_title(a: chouse.Action) -> str {
-    match a {
-        .Nothing => "Nothing"
-        .Ring => "Action ring"
-        .MissionControl => "Mission Control"
-        .AppExpose => "App Exposé"
-        .ShowDesktop => "Desktop"
-        .Launchpad => "Apps"
-        .SpaceLeft => "Space left"
-        .SpaceRight => "Space right"
-        .Screenshot => "Screenshot"
-        .Media(k) => match k {
-            0 => "Volume up"
-            1 => "Volume down"
-            7 => "Mute"
-            16 => "Play / Pause"
-            17 => "Next track"
-            _ => "Previous track"
-        }
-        .Click(b) => match b {
-            2 => "Middle click"
-            3 => "Back"
-            _ => "Forward"
-        }
-        .Key(k) => keys_title(k)
-        .App(name) => name.clone()
-        .Url(u) => u.replace("https://", "")
-        .Shell(line) => line.clone()
-    }
-}
-
-/// `⇧⌘4`, in the order macOS writes them.
-pub fn keys_title(k: chouse.KeyCombo) -> str {
-    let s = ""
-    if k.flags & chouse.FLAG_CTRL != 0 { s.push("⌃") }
-    if k.flags & chouse.FLAG_ALT != 0 { s.push("⌥") }
-    if k.flags & chouse.FLAG_SHIFT != 0 { s.push("⇧") }
-    if k.flags & chouse.FLAG_CMD != 0 { s.push("⌘") }
-    let name = chouse.key_name(k.code)
-    let sign: str = match name {
-        "left" => "←"
-        "right" => "→"
-        "up" => "↑"
-        "down" => "↓"
-        "return" => "↩"
-        "tab" => "⇥"
-        "space" => "Space"
-        "delete" => "⌫"
-        "esc" => "⎋"
-        "minus" => "-"
-        "equal" => "="
-        "comma" => ","
-        "period" => "."
-        "slash" => "/"
-        _ => upper(name)
-    }
-    s.push(sign)
-    s
-}
-
-/// ASCII only, which is all the labels here need.
-pub fn upper(s: str) -> str {
-    let out = std.bytes.Bytes.with_capacity(s.len())
-    for i in 0..s.len() {
-        let c = s.byte(i)
-        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
-    }
-    out.to_str() ?? ""
-}
-
-pub fn action_icon(a: chouse.Action) -> str {
-    match a {
-        .Nothing => "circle.dashed"
-        .Ring => "circle.hexagongrid"
-        .MissionControl => "rectangle.3.group"
-        .AppExpose => "macwindow.on.rectangle"
-        .ShowDesktop => "menubar.dock.rectangle"
-        .Launchpad => "square.grid.3x3"
-        .SpaceLeft => "arrow.left.square"
-        .SpaceRight => "arrow.right.square"
-        .Screenshot => "camera.viewfinder"
-        .Media(k) => match k {
-            0 => "speaker.plus"
-            1 => "speaker.minus"
-            7 => "speaker.slash"
-            16 => "playpause"
-            17 => "forward.end"
-            _ => "backward.end"
-        }
-        .Click(b) => match b {
-            2 => "computermouse"
-            3 => "chevron.backward"
-            _ => "chevron.forward"
-        }
-        .Key(_) => "command"
-        .App(_) => "app"
-        .Url(_) => "globe"
-        .Shell(_) => "terminal"
-    }
 }
 
 /// The combination a key press stands for, when the configuration has a name for it.

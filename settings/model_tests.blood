@@ -67,7 +67,7 @@ test "apps with scrolling of their own" {
     let s = open("")?
     s.picker = .Some(Picker { target: .AppLines })
     assert s.change(.Choose("com.apple.Safari")) && s.config.apps[0].lines == 2
-    assert s.change(.Set { path: app_path("com.apple.Safari"), value: "9" }) && s.config.apps[0].lines == 9
+    assert s.change(.Set { path: chouse.app_path("com.apple.Safari"), value: "9" }) && s.config.apps[0].lines == 9
     assert s.change(.RemoveApp("com.apple.Safari")) && s.config.apps.is_empty()
 }
 
@@ -87,9 +87,9 @@ test "a broken file is explained and left alone" {
 }
 
 test "keys" {
-    assert pressed(.Char { ch: '4' }, ui.Mods { cmd: true, shift: true }) is .Some(k) && keys_title(k) == "⇧⌘4"
+    assert pressed(.Char { ch: '4' }, ui.Mods { cmd: true, shift: true }) is .Some(k) && chouse.keys_title(k) == "⇧⌘4"
     assert pressed(.Left, ui.Mods { ctrl: true }) is .Some(k) && chouse.keys_text(k) == "ctrl+left"
-    assert pressed(.F { n: 5 }, ui.Mods {}) is .Some(k) && keys_title(k) == "F5"
+    assert pressed(.F { n: 5 }, ui.Mods {}) is .Some(k) && chouse.keys_title(k) == "F5"
     assert pressed(.Char { ch: 0xF2 }, ui.Mods { cmd: true }) is .None
     assert app_action("/Applications/Safari.app") == "app:Safari"
     assert app_action("/Applications/draw.io.app") == "app:/Applications/draw.io.app"

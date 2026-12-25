@@ -3,8 +3,7 @@ namespace chouse
 
 /// The window is a program of its own, inside this one's bundle, so that none of it stays in memory here.
 priv fn open_settings() -> bool needs { System } {
-    let here = std.sys.Process.self_path() ?? ""
-    let app = "${std.path.parent(here) ?? "."}/../Applications/Chouse Settings.app"
+    let app = "${bundle_dir()}/Applications/Chouse Settings.app"
     if !(std.sys.Fs.exists(app) ?? false) {
         say("no settings window next to this build; sh scripts/bundle.sh makes one")
         return false
@@ -13,21 +12,15 @@ priv fn open_settings() -> bool needs { System } {
     true
 }
 
-priv fn check_config() -> u8 needs { System } {
-    let path = config_path()
-    if load_config(path) is .None { return 1 }
-    say("$path is valid")
-    0
-}
-
-priv fn do_action(text: str) -> u8 needs { System, std.Unsafe, Mac } {
-    let .Some(action) = parse_action(text) else {
-        say("unknown action")
-        return 2
+priv fn do_action(r: Reply, args: Vec<str>) -> u8 needs { System, std.Unsafe, Mac } {
+    if args.len() != 1 { return r.fail_with(MISUSED, "usage: chouse do ACTION") }
+    let .Some(action) = parse_action(args[0]) else {
+        return r.fail_with(MISUSED, "unknown action; see chouse actions")
     }
     perform(action)
     // Events posted by a process that exits at once can be lost.
     let _ = Cf.run(Cf.default_mode().read(), 0.3, 0)
+    if r.json { out("{\"ok\":true}") }
     0
 }
 
@@ -43,28 +36,49 @@ priv fn preview_ring() -> u8 needs { System, std.Unsafe, Mac } {
     0
 }
 
-priv fn doctor() -> u8 needs { System, std.Unsafe, Mac } {
-    let ok = trusted(false)
-    say("accessibility: ${if ok { "granted" } else { "missing" }}")
-    say("configuration: ${if load_config(config_path()) is .Some(_) { "valid" } else { "broken" }}")
+priv fn doctor(r: Reply, args: Vec<str>) -> u8 needs { System, std.Unsafe, Mac } {
+    if !args.is_empty() { return r.fail_with(MISUSED, "usage: chouse doctor [--json]") }
+    let running = is_claimed(RUNNING)
+    // Asked from a terminal, macOS answers for the terminal: the running copy knows better.
+    let allowed = if running { is_claimed(ALLOWED) } else { trusted(false) }
+    let path = config_path()
+    let why = ""
+    let config: Option<Config> = try { .Some(parse_config(read_text_or_default(path)?)?) } catch {
+        ConfigError { msg } => { why = msg; .None }
+        std.sys.IoError { .. } | std.Malformed { .. } => { why = "can't read it"; .None }
+    }
+    let conflicts: Vec<str> = []
     for name in ["Mouser", "LinearMouse", "logioptionsplus_agent", "BetterMouse", "Mos"] {
         let cmd = std.sys.command("/usr/bin/pgrep")
         cmd.args = ["-x", name.clone()]
-        let running = try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
-        if running { say("conflict: $name is running; quit it, or both will act on the mouse") }
+        let found = try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
+        if found { conflicts.push(name.clone()) }
     }
-    let .Some(c) = load_config(config_path()) else { return 1 }
-    let devices = Devices.open()
-    let events: Vec<LinkEvent> = []
     let ready = false
-    let end = now_ms() + 3000
-    while now_ms() < end && !ready {
-        let _ = Cf.run(Cf.default_mode().read(), 0.1, 1)
-        devices.drain(c, now_ms(), mut events)
-        for e in events { if e is .Ready(_) { ready = true } }
-        events.clear()
+    let count: u64 = 0
+    if config is .Some(c) {
+        let devices = Devices.open()
+        let events: Vec<LinkEvent> = []
+        let end = now_ms() + 3000
+        while now_ms() < end && !ready {
+            let _ = Cf.run(Cf.default_mode().read(), 0.1, 1)
+            devices.drain(c, now_ms(), mut events)
+            for e in events { if e is .Ready(_) { ready = true } }
+            events.clear()
+        }
+        count = devices.count()
     }
-    say("receivers or Bluetooth mice: ${devices.count()}")
-    say("mouse: ${if ready { "ready" } else { "not found" }}")
-    if ok && ready { 0 } else { 1 }
+    let ok = running && allowed && config is .Some(_) && conflicts.is_empty() && ready
+    if r.json {
+        let error = if why.is_empty() { "null" } else { js(why) }
+        out("{\"ok\":$ok,\"version\":\"$VERSION\",\"running\":$running,\"accessibility\":$allowed,\"file\":${js(path)},\"file_error\":$error,\"conflicts\":${std.json.encode(conflicts)},\"devices\":$count,\"mouse_ready\":$ready}")
+    } else {
+        out("running: ${if running { "yes" } else { "no" }}")
+        out("accessibility: ${if allowed { "granted" } else { "missing" }}")
+        out("configuration: ${if why.is_empty() { "valid" } else { "broken: $why" }}")
+        for name in conflicts { out("conflict: $name is running; quit it, or both will act on the mouse") }
+        out("receivers or Bluetooth mice: $count")
+        out("mouse: ${if ready { "ready" } else { "not found" }}")
+    }
+    if ok { 0 } else { 1 }
 }

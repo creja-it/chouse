@@ -17,10 +17,19 @@ priv fn wait_for_tap(config: Config) -> Tap needs { System, std.Unsafe, Mac } {
     }
 }
 
+/// Held by the copy that runs, and once it's allowed to act. The system frees both when it ends.
+priv const RUNNING: str = "it.creja.chouse.agent"
+priv const ALLOWED: str = "it.creja.chouse.allowed"
+
 /// Two copies would both rewrite every scroll. `.None` if another has the name, which the system
 /// frees when the process ends.
-priv fn claim_name() -> Option<Obj> needs { Cf } {
-    with_string("it.creja.chouse.agent") { name => Cf.message_port(0, name, 0, 0, 0) }
+priv fn claim_port(name: str) -> Option<Obj> needs { Cf } {
+    with_string(name) { n => Cf.message_port(0, n, 0, 0, 0) }
+}
+
+priv fn is_claimed(name: str) -> bool needs { Cf } {
+    let port: Option<Obj> = with_string(name) { n => Cf.remote_port(0, n) }
+    if port is .Some(p) { Cf.release(p); true } else { false }
 }
 
 /// Opened from the Finder or Spotlight, rather than by launchd at login.
@@ -29,16 +38,16 @@ priv fn opened_by_hand() -> bool needs { std.sys.Env } {
 }
 
 /// Hands over to launchd, which starts Chouse now and at every login. False if it can't.
-priv fn start_at_login() -> bool needs { std.sys.Process } {
-    let here = std.sys.Process.self_path() ?? ""
-    let app = "${std.path.parent(here) ?? "."}/../.."
+priv fn start_at_login() -> bool needs { std.sys.Fs, std.sys.Process } {
+    let contents = bundle_dir()
+    let app = std.path.parent(contents) ?? "."
     let cmd = std.sys.command("/bin/sh")
-    cmd.args = ["$app/Contents/Resources/login-agent.sh", app.clone()]
+    cmd.args = ["$contents/Resources/login-agent.sh", app]
     try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => false }
 }
 
 priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
-    let .Some(name) = claim_name() else {
+    let .Some(name) = claim_port(RUNNING) else {
         say("already running")
         if opened_by_hand() { let _ = open_settings() }
         return 0
@@ -47,7 +56,7 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
         // The copy launchd starts needs the name.
         Cf.close_port(name)
         if start_at_login() { return 0 }
-        if claim_name() is .None { return 0 }
+        if claim_port(RUNNING) is .None { return 0 }
     }
     let path = config_path()
     let config = match load_config(path) {
@@ -59,6 +68,7 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
     }
     let mode = Cf.default_mode().read()
     let tap = wait_for_tap(config)
+    let _ = claim_port(ALLOWED)
     let devices = Devices.open()
     let changed = watch_config(path)
     let agent = Agent { config, gesture: Gesture.new(), button: 0 }

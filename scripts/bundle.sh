@@ -9,7 +9,7 @@ blood pkg fetch
 app=dist/Chouse.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp assets/icon.icns scripts/login-agent.sh "$app/Contents/Resources/"
+cp assets/icon.icns scripts/login-agent.sh skills/chouse/SKILL.md "$app/Contents/Resources/"
 blood build chouse.main -o "$app/Contents/MacOS/chouse"
 settings="$app/Contents/Applications/Chouse Settings.app"
 mkdir -p "$settings/Contents/MacOS" "$settings/Contents/Resources"
