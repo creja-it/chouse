@@ -58,12 +58,8 @@ priv fn place(size: f64) -> Rect needs { Cf, Cg } {
     Rect { x, y: height - y - size, w: size, h: size }
 }
 
-pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
-    let pool = Ui.pool_push()
-    defer Ui.pool_pop(pool)
-    let _ = Ui.set_policy(Ui.shared(Ui.application()), 1)
-    let size = (c.ring.radius + DROP + MARGIN) * 2.0
-    // Borderless, non-activating: the app you're using keeps the focus.
+/// A clear, borderless window that never takes the focus from the app you're using.
+priv fn ring_panel(size: f64) -> Obj needs { Cf, Cg, Ui } {
     let panel = Ui.init_panel(Ui.alloc(Ui.panel()), place(size), 128, 2, 0)
     Ui.released_when_closed(panel, 0)
     Ui.set_opaque(panel, 0)
@@ -72,7 +68,48 @@ pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
     Ui.ignore_mouse(panel, 1)
     Ui.set_level(panel, 101)
     Ui.set_behavior(panel, 1 | 16 | 64 | 256)
+    panel
+}
 
+/// One icon per slot, around `centre`.
+priv fn add_icons(root: Obj, centre: Point, c: Config) -> Vec<Obj> needs { Cf, Ui } {
+    let icons: Vec<Obj> = []
+    let config = Ui.symbol_size(Ui.symbol_config(), 19.0, 0.23)
+    for i in 0..c.slots.len() {
+        let turn = angle(i, c.slots.len())
+        let x = centre.x + c.ring.radius * std.f64.sin(turn) - ICON / 2.0
+        let y = centre.y + c.ring.radius * std.f64.cos(turn) - ICON / 2.0
+        let found: Option<Obj> = with_string(c.slots[i].icon) { name => Ui.symbol(Ui.image(), name, .None) }
+        // A name this macOS doesn't know still leaves something to aim at.
+        let symbol = if found is .Some(s) { s } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }
+        let v = Ui.view_of_image(Ui.image_view(), Ui.configured(symbol, config))
+        Ui.tint(v, rgb(c.ring.icons, 0.82))
+        Ui.set_frame(v, Rect { x, y, w: ICON, h: ICON })
+        Ui.add(root, v)
+        icons.push(v)
+    }
+    icons
+}
+
+/// The two empty rows the label is printed on.
+priv fn add_rows(root: Obj, c: Config) -> Vec<Obj> needs { Cf, Ui } {
+    let rows: Vec<Obj> = []
+    for _ in 0..2 {
+        let row = with_string("") { s => Ui.label(Ui.text_field(), s) }
+        Ui.set_font(row, Ui.mono(Ui.font(), 12.5, 0.4))
+        Ui.text_color(row, rgb(c.ring.background, 1.0))
+        Ui.add(root, row)
+        rows.push(row)
+    }
+    rows
+}
+
+pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let _ = Ui.set_policy(Ui.shared(Ui.application()), 1)
+    let size = (c.ring.radius + DROP + MARGIN) * 2.0
+    let panel = ring_panel(size)
     let root = Ui.content(panel)
     let ink = Ui.init_view(Ui.alloc(Ui.view_class()), Rect { x: 0.0, y: 0.0, w: size, h: size })
     Ui.wants_layer(ink, 1)
@@ -89,36 +126,14 @@ pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
     let mark = shape(canvas, centre, inked(drop_shape(Point { x: 0.0, y: -3.0 }, 9.0, true), 0.8, 2), red)
     let stamp = shape(canvas, zero, [], red)
 
-    let icons: Vec<Obj> = []
-    let config = Ui.symbol_size(Ui.symbol_config(), 19.0, 0.23)
-    for i in 0..c.slots.len() {
-        let turn = angle(i, c.slots.len())
-        let x = centre.x + c.ring.radius * std.f64.sin(turn) - ICON / 2.0
-        let y = centre.y + c.ring.radius * std.f64.cos(turn) - ICON / 2.0
-        let found: Option<Obj> = with_string(c.slots[i].icon) { name => Ui.symbol(Ui.image(), name, .None) }
-        // A name this macOS doesn't know still leaves something to aim at.
-        let symbol = if found is .Some(s) { s } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }
-        let v = Ui.view_of_image(Ui.image_view(), Ui.configured(symbol, config))
-        Ui.tint(v, rgb(c.ring.icons, 0.82))
-        Ui.set_frame(v, Rect { x, y, w: ICON, h: ICON })
-        Ui.add(root, v)
-        icons.push(v)
-    }
-
-    let rows: Vec<Obj> = []
-    for _ in 0..2 {
-        let row = with_string("") { s => Ui.label(Ui.text_field(), s) }
-        Ui.set_font(row, Ui.mono(Ui.font(), 12.5, 0.4))
-        Ui.text_color(row, rgb(c.ring.background, 1.0))
-        Ui.add(root, row)
-        rows.push(row)
-    }
+    let icons = add_icons(root, centre, c)
+    let rows = add_rows(root, c)
     Ui.show(panel)
     RingView { panel, size, drop, mark, stamp, rows, icons, selected: .None }
 }
 
 /// Clockwise from the top.
-priv fn angle(slot: u64, slots: u64) -> f64 { 6.283185307179586 * slot.to_f64() / slots.to_f64() }
+priv fn angle(slot: u64, slots: u64) -> f64 { TAU * slot.to_f64() / slots.to_f64() }
 
 pub fn RingView.select(mut v: RingView, c: Config, slot: Option<u64>) needs { Cf, Cg, Ui } {
     let pool = Ui.pool_push()

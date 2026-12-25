@@ -1,8 +1,6 @@
 /// Shapes with the uneven edge of a hand-inked stamp, and how a label is split over them. Pure.
 namespace chouse
 
-priv const TAU: f64 = 6.283185307179586
-
 /// Repeatable value in -1..1 for a lattice point.
 priv fn hash(n: u64, seed: u64) -> f64 {
     let x = n * 2_654_435 + seed * 40_503 + 12_345

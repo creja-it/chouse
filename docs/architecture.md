@@ -1,0 +1,82 @@
+# Architecture
+
+Chouse is one process that sleeps until something happens. C callbacks only queue what they saw; one
+loop, in `src/app/agent.blood`, owns all the state and decides what to do.
+
+```mermaid
+flowchart LR
+    mouse([Mouse]) -- HID++ reports --> devices[devices + hidpp]
+    devices -- button and movement --> agent[agent loop]
+    file([config.toml]) -- saved --> agent
+    agent <--> gesture[gesture]
+    agent --> perform[perform]
+    agent --> ring[ring]
+    scroll([Scroll events]) --> tap[tap] --> apps([Apps])
+    agent -. settings .-> tap
+```
+
+## Folders
+
+| Folder | What belongs there | May use |
+|---|---|---|
+| `src/core` | Decisions: gestures, the HID++ protocol, configuration, shapes. No side effects, tested. | nothing else |
+| `src/macos` | Everything that talks to macOS: bindings, devices, event tap, ring window, actions. | `core` |
+| `src/app` | The program: command line, configuration file, the agent loop. | `core`, `macos` |
+
+All three share the `chouse` namespace, as Blood packages do, so the folders are a convention.
+Effects aren't: a Blood function that touches the outside world must say so with `needs`. No function
+in `src/core` does, and CI checks it.
+
+### `src/core`
+
+| File | |
+|---|---|
+| `gesture` | One held button becomes a tap, a swipe, a long press or a ring selection. |
+| `hidpp` | The HID++ 2.0 conversation with a mouse. Takes and returns bytes; never opens a device. |
+| `scroll` | How a scroll event changes. |
+| `action` | What a button can do, and its text form. |
+| `config` | The settings, and the views of them that the other modules need. |
+| `config_parser`, `default_config` | TOML to `Config`, and the file written on first run. |
+| `ink`, `geometry` | The hand-inked shapes of the ring. |
+| `deadline` | The earlier of two optional deadlines. |
+
+### `src/macos`
+
+| File | |
+|---|---|
+| `bindings` | Every C and Objective-C call. New ones also go in `package.blood`. |
+| `devices` | Finds Logitech devices and carries reports to and from `hidpp`. |
+| `tap` | Rewrites scroll events. |
+| `ring` | The ring's window. |
+| `perform` | Carries out an `Action`. |
+| `permission` | The Accessibility permission. |
+
+### `src/app`
+
+| File | |
+|---|---|
+| `main` | The command line. |
+| `agent` | The background process. |
+| `commands` | `check`, `doctor`, `ring` and `do`. |
+| `config_file` | Finds, reads and watches `config.toml`. |
+
+## Rules that keep it small
+
+- **Callbacks only queue.** They run inside macOS, sometimes with a deadline. Only the scroll tap does
+  its work in place, because the event is waiting for it, and it allocates nothing.
+- **Time is an argument.** `gesture` and `hidpp` receive `now` and say when they want to be called
+  again (`deadline`), so tests need no clock and the process never polls.
+- **No network.** `package.blood` doesn't list the capability, so the compiler refuses it.
+- **A bad configuration is an error.** An unknown key is never ignored, and a broken file never
+  replaces the settings in use.
+
+## Adding things
+
+**An action.** A case in `Action` and its name in `src/core/action.blood`, what it does in
+`src/macos/perform.blood`, a row in the README.
+
+**A configuration key.** A field in `src/core/config.blood`, its reading and limits in
+`config_parser.blood`, a commented line in `default_config.blood`, a test, the README.
+
+**Another mouse.** If it speaks HID++ 2.0 it may already work: run `chouse doctor`. The control ids
+of the buttons are in `src/core/hidpp.blood`, and the devices looked for in `src/macos/devices.blood`.

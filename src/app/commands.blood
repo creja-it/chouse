@@ -1,0 +1,58 @@
+/// The commands that help set Chouse up, next to the agent itself.
+namespace chouse
+
+priv fn check_config() -> u8 needs { System } {
+    let path = config_path()
+    if load_config(path) is .None { return 1 }
+    say("$path is valid")
+    0
+}
+
+priv fn do_action(text: str) -> u8 needs { System, std.Unsafe, Mac } {
+    let .Some(action) = parse_action(text) else {
+        say("unknown action")
+        return 2
+    }
+    perform(action)
+    // Events posted by a process that exits at once can be lost.
+    let _ = Cf.run(Cf.default_mode().read(), 0.3, 0)
+    0
+}
+
+priv fn preview_ring() -> u8 needs { System, std.Unsafe, Mac } {
+    let .Some(c) = load_config(config_path()) else { return 1 }
+    let v = RingView.open(c)
+    let mode = Cf.default_mode().read()
+    for i in 0..c.slots.len() {
+        v.select(c, .Some(i))
+        let _ = Cf.run(mode, 0.5, 0)
+    }
+    v.close()
+    0
+}
+
+priv fn doctor() -> u8 needs { System, std.Unsafe, Mac } {
+    let ok = trusted(false)
+    say("accessibility: ${if ok { "granted" } else { "missing" }}")
+    say("configuration: ${if load_config(config_path()) is .Some(_) { "valid" } else { "broken" }}")
+    for name in ["Mouser", "LinearMouse", "logioptionsplus_agent", "BetterMouse", "Mos"] {
+        let cmd = std.sys.command("/usr/bin/pgrep")
+        cmd.args = ["-x", name.clone()]
+        let running = try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
+        if running { say("conflict: $name is running; quit it, or both will act on the mouse") }
+    }
+    let .Some(c) = load_config(config_path()) else { return 1 }
+    let devices = Devices.open()
+    let events: Vec<LinkEvent> = []
+    let ready = false
+    let end = now_ms() + 3000
+    while now_ms() < end && !ready {
+        let _ = Cf.run(Cf.default_mode().read(), 0.1, 1)
+        devices.drain(c, now_ms(), mut events)
+        for e in events { if e is .Ready(_) { ready = true } }
+        events.clear()
+    }
+    say("receivers or Bluetooth mice: ${devices.count()}")
+    say("mouse: ${if ready { "ready" } else { "not found" }}")
+    if ok && ready { 0 } else { 1 }
+}

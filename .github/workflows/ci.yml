@@ -16,6 +16,8 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.22/tools/install/install.sh
           sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Core stays pure
+        run: "! grep -rn 'needs {' src/core"
       - run: blood pkg fetch
       - run: blood check
       - run: blood test

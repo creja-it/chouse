@@ -1,0 +1,50 @@
+name: Something doesn't work
+description: A bug, or a mouse that isn't recognised
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: mouse
+    attributes:
+      label: Mouse
+      placeholder: MX Master 3S
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options: [Bluetooth, Logi Bolt receiver, Unifying receiver, I don't know]
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.5"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `chouse doctor`
+      description: Run `/Applications/Chouse.app/Contents/MacOS/chouse doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The end of `~/Library/Logs/chouse.log`
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: Your configuration, if it matters
+      description: Remove anything private from `shell:` and `url:` actions.
+      render: toml

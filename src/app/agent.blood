@@ -1,0 +1,118 @@
+/// The background process: one loop that owns all the state and reacts to what the callbacks queued.
+namespace chouse
+
+priv struct Agent {
+    config: Config
+    gesture: Gesture
+    /// The button the gesture belongs to.
+    button: u64
+}
+
+/// Tries the tap itself: once refused, a process keeps being told it isn't trusted.
+priv fn wait_for_tap(config: Config) -> Tap needs { System, std.Unsafe, Mac } {
+    if !trusted(true) { say("waiting for System Settings > Privacy & Security > Accessibility") }
+    loop {
+        if Tap.open(config) is .Some(tap) { break tap }
+        std.sys.Clock.sleep(std.time.millis(2000))
+    }
+}
+
+/// Two copies would both rewrite every scroll. The system frees the name when the process ends.
+priv fn only_copy() -> bool needs { Cf } {
+    with_string("it.creja.chouse.agent") { name => Cf.message_port(0, name, 0, 0, 0) } is .Some(_)
+}
+
+priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
+    if !only_copy() {
+        say("already running")
+        return 0
+    }
+    let path = config_path()
+    let config = match load_config(path) {
+        .Some(c) => c
+        .None => {
+            say("using the defaults until it's fixed")
+            try { parse_config(DEFAULT_CONFIG)? } catch { ConfigError { .. } => return 1 }
+        }
+    }
+    let mode = Cf.default_mode().read()
+    let tap = wait_for_tap(config)
+    let devices = Devices.open()
+    let changed = watch_config(path)
+    let agent = Agent { config, gesture: Gesture.new(), button: 0 }
+    let ring: Vec<RingView> = []
+    let events: Vec<LinkEvent> = []
+    say("$VERSION running")
+    loop {
+        // The process sleeps here until a scroll, a report, a saved file or a deadline.
+        let now = now_ms()
+        let wait: f64 = match sooner(agent.gesture.deadline(), devices.deadline()) {
+            .Some(at) => if at > now { (at - now).to_f64() / 1000.0 } else { 0.0 }
+            .None => 1.0e9
+        }
+        // 1: no event source is left to wait for.
+        if Cf.run(mode, wait, 1) == 1 { break }
+        now = now_ms()
+        tap.resolve_app(agent.config)
+        devices.drain(agent.config, now, mut events)
+        for e in events { agent.handle(e, now, mut ring) }
+        events.clear()
+        if agent.gesture.tick(now) is .Some(out) { agent.react(out, mut ring) }
+        if changed.read() != 0 {
+            changed.write(0)
+            if load_config(path) is .Some(fresh) && fresh != agent.config {
+                if agent.gesture.cancel() is .Some(out) { agent.react(out, mut ring) }
+                agent.config = move fresh
+                tap.configure(agent.config)
+                devices.reconfigure(agent.config, now)
+                say("configuration reloaded")
+            }
+        }
+    }
+    1
+}
+
+priv fn Agent.handle(mut a: Agent, e: LinkEvent, now: u64, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
+    let out: Option<Out> = match e {
+        .Button { index, down } => {
+            if down && a.gesture.is_idle() {
+                a.button = index
+                a.gesture.down(a.config.gesture(index), now)
+                .None
+            } else if !down && index == a.button {
+                a.gesture.up()
+            } else {
+                .None
+            }
+        }
+        .Move { dx, dy } => a.gesture.move_by(dx, dy)
+        .Lost => a.gesture.cancel()
+        .Ready(id) => { say("mouse $id ready"); .None }
+    }
+    if out is .Some(o) { a.react(o, mut ring) }
+}
+
+priv fn Agent.react(a: Agent, out: Out, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
+    let b: Button = if a.config.buttons[a.button] is .Some(x) { x.clone() } else { Button {} }
+    match out {
+        .Tap => perform(b.tap)
+        .Swipe(d) => match d {
+            .Left => perform(b.left)
+            .Right => perform(b.right)
+            .Up => perform(b.up)
+            .Down => perform(b.down)
+        }
+        .LongPress => perform(b.hold)
+        .RingOpen => ring.push(RingView.open(a.config))
+        .RingSelect(slot) => if ring.len() > 0 { ring[0].select(a.config, slot) }
+        .RingCancel => close_ring(mut ring)
+        .RingCommit(i) => {
+            close_ring(mut ring)
+            perform(a.config.slots[i].action)
+        }
+    }
+}
+
+priv fn close_ring(mut ring: Vec<RingView>) needs { std.Unsafe, Cf, Ui } {
+    while (try ring.pop()).ok() is .Some(v) { RingView.close(move v) }
+}

@@ -5,6 +5,8 @@
 **Mouse Manipulation, written in Blood.**
 
 [![CI](https://github.com/creja-it/chouse/actions/workflows/ci.yml/badge.svg)](https://github.com/creja-it/chouse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-DC1F3A)](LICENSE)
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-0A0A0A)
 
 <img src="assets/ring.png" width="720" alt="The action ring in red ink on black and in blue ink on paper, with a drop on the chosen icon">
 
@@ -103,14 +105,21 @@ Buttons speak HID++ 2.0: Chouse asks the mouse to send its buttons, and the move
 down, to software, so the pointer stays still during a gesture. An event tap rewrites scroll events.
 C callbacks only queue, and one loop owns all the state.
 
-| File | |
-|---|---|
-| `gesture.blood` `hidpp.blood` `ink.blood` `scroll.blood` `config.blood` `action.blood` | pure logic, tested |
-| `mac.blood` | every macOS binding |
-| `tap.blood` `devices.blood` `ring.blood` `perform.blood` `main.blood` | the program |
+```text
+src/core     pure logic, tested: gestures, HID++, configuration, shapes
+src/macos    everything that talks to macOS
+src/app      command line and agent loop
+```
 
-Run `blood test`. `blood lint` calls a few functions unused because it doesn't follow C callbacks.
+More in [docs/architecture.md](docs/architecture.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.
+## Contributing
 
-[MIT](LICENSE), by [Creja](https://creja.it). Not affiliated with Logitech.
+Reports from other mice and receivers are the most useful thing you can send.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the house rules, and
+[CHANGELOG.md](CHANGELOG.md) what changed. Security problems go [here](SECURITY.md).
+
+## License
+
+Made by [Lucio Cocorullo](https://github.com/luciococorullo) at [Creja](https://creja.it).
+[MIT licensed](LICENSE). Not affiliated with Logitech.

@@ -98,10 +98,7 @@ pub fn Link.reconfigure(mut l: Link, setup: DeviceSetup, now: u64) {
 pub fn Link.deadline(l: Link) -> Option<u64> {
     if l.job is .Some(j) { return .Some(j.expires) }
     let best: Option<u64> = .None
-    for p in l.pending {
-        if best is .Some(b) && b <= p.at { continue }
-        best = .Some(p.at)
-    }
+    for p in l.pending { best = sooner(best, .Some(p.at)) }
     best
 }
 

@@ -6,14 +6,6 @@ namespace chouse
 @repr(transparent)
 pub struct Obj { priv raw: u64 }
 
-@derive(Copy)
-@repr(C)
-pub struct Point { pub x: f64, pub y: f64 }
-
-@derive(Copy)
-@repr(C)
-pub struct Rect { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
-
 /// `CGAffineTransform`.
 @derive(Copy)
 @repr(C)
