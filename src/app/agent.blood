@@ -17,17 +17,37 @@ priv fn wait_for_tap(config: Config) -> Tap needs { System, std.Unsafe, Mac } {
     }
 }
 
-/// Two copies would both rewrite every scroll. The system frees the name when the process ends.
-priv fn only_copy() -> bool needs { Cf } {
-    with_string("it.creja.chouse.agent") { name => Cf.message_port(0, name, 0, 0, 0) } is .Some(_)
+/// Two copies would both rewrite every scroll. `.None` if another has the name, which the system
+/// frees when the process ends.
+priv fn claim_name() -> Option<Obj> needs { Cf } {
+    with_string("it.creja.chouse.agent") { name => Cf.message_port(0, name, 0, 0, 0) }
+}
+
+/// Opened from the Finder or Spotlight, rather than by launchd at login.
+priv fn opened_by_hand() -> bool needs { std.sys.Env } {
+    (std.sys.Env.var("XPC_SERVICE_NAME") ?? "").starts_with("application.")
+}
+
+/// Hands over to launchd, which starts Chouse now and at every login. False if it can't.
+priv fn start_at_login() -> bool needs { std.sys.Process } {
+    let here = std.sys.Process.self_path() ?? ""
+    let app = "${std.path.parent(here) ?? "."}/../.."
+    let cmd = std.sys.command("/bin/sh")
+    cmd.args = ["$app/Contents/Resources/login-agent.sh", app.clone()]
+    try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => false }
 }
 
 priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
-    if !only_copy() {
+    let .Some(name) = claim_name() else {
         say("already running")
-        // Opened from the Finder or Spotlight, rather than by launchd at login.
-        if (std.sys.Env.var("XPC_SERVICE_NAME") ?? "").starts_with("application.") { let _ = open_settings() }
+        if opened_by_hand() { let _ = open_settings() }
         return 0
+    }
+    if opened_by_hand() {
+        // The copy launchd starts needs the name.
+        Cf.close_port(name)
+        if start_at_login() { return 0 }
+        if claim_name() is .None { return 0 }
     }
     let path = config_path()
     let config = match load_config(path) {

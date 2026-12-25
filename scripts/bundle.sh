@@ -9,7 +9,7 @@ blood pkg fetch
 app=dist/Chouse.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp assets/icon.icns "$app/Contents/Resources/"
+cp assets/icon.icns scripts/login-agent.sh "$app/Contents/Resources/"
 blood build chouse.main -o "$app/Contents/MacOS/chouse"
 settings="$app/Contents/Applications/Chouse Settings.app"
 mkdir -p "$settings/Contents/MacOS" "$settings/Contents/Resources"
@@ -47,6 +47,6 @@ cat > "$settings/Contents/Info.plist" <<EOF
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 EOF
-codesign --force --options runtime --sign "${CODESIGN_IDENTITY:--}" "$settings"
-codesign --force --options runtime --sign "${CODESIGN_IDENTITY:--}" "$app"
+codesign --force --options runtime ${CODESIGN_IDENTITY:+--timestamp} --sign "${CODESIGN_IDENTITY:--}" "$settings"
+codesign --force --options runtime ${CODESIGN_IDENTITY:+--timestamp} --sign "${CODESIGN_IDENTITY:--}" "$app"
 echo "built $app"

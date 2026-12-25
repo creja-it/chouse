@@ -30,20 +30,30 @@ process, written entirely in [Blood](https://github.com/anomalyco/blood).
 
 ## Install
 
-You need macOS 15+ on Apple Silicon, the Xcode Command Line Tools and
-[Blood](https://github.com/anomalyco/blood#get-started) 0.0.22.
+You need macOS 15+ on Apple Silicon.
+
+```sh
+brew install --cask creja-it/tap/chouse
+```
+
+Open Chouse once, and it starts at every login. Then allow it in System Settings > Privacy &
+Security > Accessibility. Quit Logi Options+, LinearMouse, Mouser and the like first: two programs
+would fight over the same mouse.
+
+You can also download the app from the [releases](https://github.com/creja-it/chouse/releases) and
+move it to Applications.
+
+### From source
+
+With the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started) 0.0.22:
 
 ```sh
 git clone https://github.com/creja-it/chouse && cd chouse
 sh scripts/install.sh
 ```
 
-Then allow Chouse in System Settings > Privacy & Security > Accessibility. Quit Logi Options+,
-LinearMouse, Mouser and the like first: two programs would fight over the same mouse.
-
-Building from source often? Set `CODESIGN_IDENTITY` to a certificate of yours, or macOS asks for the
-permission again after each rebuild. `sh scripts/uninstall.sh` removes everything but your
-configuration.
+Building often? Set `CODESIGN_IDENTITY` to a certificate of yours, or macOS asks for the permission
+again after each rebuild. `sh scripts/uninstall.sh` removes everything but your configuration.
 
 ## Configure
 

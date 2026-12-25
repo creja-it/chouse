@@ -9,25 +9,9 @@ for name in Mouser LinearMouse logioptionsplus_agent; do
   fi
 done
 sh scripts/bundle.sh
-label=it.creja.chouse
-plist="$HOME/Library/LaunchAgents/$label.plist"
-launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || :
+launchctl bootout "gui/$(id -u)/it.creja.chouse" 2>/dev/null || :
 rm -rf /Applications/Chouse.app
 cp -R dist/Chouse.app /Applications/
-mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-cat > "$plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>$label</string>
-<key>ProgramArguments</key><array><string>/Applications/Chouse.app/Contents/MacOS/chouse</string></array>
-<key>AssociatedBundleIdentifiers</key><array><string>$label</string></array>
-<key>RunAtLoad</key><true/>
-<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-<key>ProcessType</key><string>Interactive</string>
-<key>StandardErrorPath</key><string>$HOME/Library/Logs/chouse.log</string>
-</dict></plist>
-EOF
-launchctl bootstrap "gui/$(id -u)" "$plist"
+sh scripts/login-agent.sh
 echo "Running. Allow Chouse in System Settings > Privacy & Security > Accessibility."
 echo "Configuration: ~/.config/chouse/config.toml   Log: ~/Library/Logs/chouse.log"
