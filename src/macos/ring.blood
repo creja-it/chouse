@@ -69,17 +69,21 @@ priv fn ring_panel(size: f64) -> Obj needs { Cf, Cg, Ui } {
 }
 
 /// One icon per slot, around `centre`.
-priv fn add_icons(root: Obj, centre: Point, c: Config) -> Vec<Obj> needs { Cf, Ui } {
+priv fn add_icons(root: Obj, centre: Point, c: Config) -> Vec<Obj> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
     let icons: Vec<Obj> = []
     let config = Ui.symbol_size(Ui.symbol_config(), 19.0, 0.23)
     for i in 0..c.slots.len() {
         let turn = angle(i, c.slots.len())
         let x = centre.x + c.ring.radius * std.f64.sin(turn) - ICON / 2.0
         let y = centre.y + c.ring.radius * std.f64.cos(turn) - ICON / 2.0
-        let found: Option<Obj> = with_string(c.slots[i].icon) { name => Ui.symbol(Ui.image(), name, .None) }
-        // A name this macOS doesn't know still leaves something to aim at.
-        let symbol = if found is .Some(s) { s } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }
-        let v = Ui.view_of_image(Ui.image_view(), Ui.configured(symbol, config))
+        let s = c.slots[i]
+        let own: Option<Obj> = if s.icon == APP_ICON && s.action is .App(name) { app_image(name) } else { .None }
+        let image = if own is .Some(o) { o } else {
+            let found: Option<Obj> = with_string(s.icon) { name => Ui.symbol(Ui.image(), name, .None) }
+            // A name this macOS doesn't know still leaves something to aim at.
+            Ui.configured(if found is .Some(f) { f } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }, config)
+        }
+        let v = Ui.view_of_image(Ui.image_view(), image)
         Ui.tint(v, rgb(c.ring.icons, 0.82))
         Ui.set_frame(v, Rect { x, y, w: ICON, h: ICON })
         Ui.add(root, v)
@@ -101,7 +105,7 @@ priv fn add_rows(root: Obj, c: Config) -> Vec<Obj> needs { Cf, Ui } {
     rows
 }
 
-pub fn RingView.open(c: Config) -> RingView needs { std.Unsafe, Cf, Cg, Ui } {
+pub fn RingView.open(c: Config) -> RingView needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Cg, Ui } {
     let pool = Ui.pool_push()
     defer Ui.pool_pop(pool)
     let _ = Ui.set_policy(Ui.shared(Ui.application()), 1)

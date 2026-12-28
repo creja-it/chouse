@@ -123,7 +123,7 @@ priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: u
             if s.text != chouse.DEFAULT_CONFIG { let _ = chouse.leave_note("../backup/config.toml", s.text) }
             try {
                 let next = chouse.change_settings(s.text, accepted(t.rows))?
-                if next != s.text { s.take_in(next); s.write(path) }
+                if next != s.text { s.take_in(next); s.write(path); s.look_up(s.app_names()) }
             } catch { chouse.ConfigError { msg } => { log("not saved: the settings don't fit together"); t.notice = msg; return } }
             if !s.notice.is_empty() { log("not saved: ${s.notice}"); t.notice = s.notice.clone(); return }
             for row in t.rows { log("accepted, ${log_line(row)}") }
@@ -285,7 +285,8 @@ priv fn Tour.take_answer(mut t: Tour, mut s: State, text: str, source: Source, m
             "It asked: $question Answer it there, then copy the next answer."
         }
         .Settings { changes, why } => {
-            if t.review(s.text, s.config, changes, source) {
+            s.look_up(apps_in(changes))
+            if t.review(s.text, s.config, changes, source, s.found) {
                 t.why = why.clone()
                 log("a proposal after ${t.waited()}, ${t.rows.len()} rows${if t.lost.is_empty() { "" } else { ", not understood: ${std.text.join(t.lost, ", ")}" }}")
                 t.enter(mut s, .Review, mut cmds)

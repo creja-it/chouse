@@ -1,0 +1,33 @@
+/// Telling apps apart by the names people give them. Pure: the caller brings the paths.
+namespace chouse
+
+/// The icon of an `app:` slot that shows the app's own.
+pub const APP_ICON: str = "app"
+
+/// `Safari` from `/Applications/Safari.app`.
+pub fn app_title(path: str) -> str {
+    let parts = path.split("/")
+    let name = if parts.is_empty() { path.clone() } else { parts[parts.len() - 1].clone() }
+    if name.ends_with(".app") { name[..name.len() - 4].clone() } else { name }
+}
+
+/// A bundle id has dots and no spaces or slashes.
+pub fn is_bundle_id(name: str) -> bool { name.contains(".") && !name.contains(" ") && !name.contains("/") }
+
+/// The app someone means by `name`: that very one, or else the shortest that begins with it, as
+/// `T3 Code` does for `T3 Code (Nightly)`.
+pub fn match_app(name: str, paths: Vec<str>) -> Option<str> {
+    let wanted = upper(name.trim())
+    if wanted.is_empty() { return .None }
+    let best: Option<str> = .None
+    let size: u64 = 0
+    for path in paths {
+        let title = upper(app_title(path))
+        if title == wanted { return .Some(path.clone()) }
+        if title.starts_with("$wanted ") && (size == 0 || title.len() < size) {
+            size = title.len()
+            best = .Some(path.clone())
+        }
+    }
+    best
+}

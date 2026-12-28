@@ -231,7 +231,7 @@ pub fn actions_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Stdio } {
     ]
     let lines: Vec<str> = []
     for name in PLAIN_ACTIONS {
-        let about = if name == "ring" { "Action ring, only as a button's hold" } else if parse_action(name) is .Some(a) { action_title(a) } else { "" }
+        let about = if name == "ring" { "Action ring, only as a button's hold or double_tap" } else if parse_action(name) is .Some(a) { action_title(a) } else { "" }
         lines.push(if r.json { "{\"action\":${js(name)},\"about\":${js(about)}}" } else { "$name  ($about)" })
     }
     for (form, about) in forms { lines.push(if r.json { "{\"action\":${js(form)},\"about\":${js(about)}}" } else { "$form  ($about)" }) }
@@ -239,6 +239,20 @@ pub fn actions_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Stdio } {
     if r.json { out("{\"ok\":true,\"actions\":[${std.text.join(lines, ",")}],\"keys\":${std.json.encode(keys)}}") }
     else { out("${std.text.join(lines, "\n")}\n\nkeys: ${std.text.join(keys, " ")}") }
     DONE
+}
+
+/// Which apps those names stand for, one path per line and an empty line for none.
+pub fn find_command(r: Reply, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.Unsafe, Cf, Ui } {
+    if args.is_empty() { return r.fail_with(MISUSED, "usage: chouse find APP... [--json]") }
+    let lines: Vec<str> = []
+    let missing = false
+    for name in args {
+        let path = find_app(name) ?? ""
+        if path.is_empty() { missing = true }
+        lines.push(if r.json { "{\"app\":${js(name)},\"path\":${if path.is_empty() { "null" } else { js(path) }}}" } else { path })
+    }
+    if r.json { out("{\"ok\":${!missing},\"apps\":[${std.text.join(lines, ",")}]}") } else { out(std.text.join(lines, "\n")) }
+    if missing { REFUSED } else { DONE }
 }
 
 /// Where agents look for skills: the shared folder, which Codex, Gemini, Antigravity, OpenCode,

@@ -7,7 +7,7 @@ pub struct KeyCombo { pub code: u16, pub flags: u64 }
 @derive(Eq, Show)
 pub enum Action {
     Nothing
-    /// Opens the ring; only meaningful as a button's `hold`.
+    /// Opens the ring; only meaningful as a button's `hold` or `double_tap`.
     Ring
     MissionControl, AppExpose, ShowDesktop, Launchpad, SpaceLeft, SpaceRight
     Screenshot

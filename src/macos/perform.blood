@@ -1,7 +1,7 @@
 /// Carries out an `Action`.
 namespace chouse
 
-pub fn perform(a: Action) needs { Cf, Cg, Ui, std.sys.Process, std.sys.Stdio } {
+pub fn perform(a: Action) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.Unsafe, Cf, Cg, Ui } {
     match a {
         .Nothing | .Ring => {}
         .MissionControl => dock("com.apple.expose.awake")
@@ -14,11 +14,7 @@ pub fn perform(a: Action) needs { Cf, Cg, Ui, std.sys.Process, std.sys.Stdio } {
         .Media(k) => media_key(k)
         .Click(b) => click(b)
         .Key(k) => press(k)
-        .App(name) => {
-            // A bundle id has dots and no spaces or slashes.
-            let id = name.contains(".") && !name.contains(" ") && !name.contains("/")
-            launch(["/usr/bin/open", if id { "-b" } else { "-a" }, name.clone()])
-        }
+        .App(name) => open_app(name)
         .Url(u) => launch(["/usr/bin/open", u.clone()])
         .Shell(line) => launch(["/bin/sh", "-c", line.clone()])
     }

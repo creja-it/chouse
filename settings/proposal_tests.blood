@@ -14,6 +14,14 @@ test "a proposal reads like a sentence and leaves shell commands off" {
     assert accepted(rows).len() == 2
 }
 
+test "apps that aren't there stay out of the ring, and the others wear their own icon" {
+    let changes = chouse.parse_changes("{\"buttons.back.up\": \"app:Slack\", \"ring.slot\": [{\"label\": \"Code\", \"icon\": \"star\", \"action\": \"app:Zed\"}, {\"label\": \"Chat\", \"icon\": \"star\", \"action\": \"app:Slack\"}, {\"label\": \"Copy\", \"icon\": \"star\", \"action\": \"key:cmd+c\"}]}")?
+    assert apps_in(changes) == ["Slack", "Zed", "Slack"]
+    let done = check_apps(changes, [("Zed", "/Applications/Zed.app"), ("Slack", "")])
+    assert done.missing == ["Slack"] && done.changes.len() == 2
+    assert done.changes[1].to is .Slots(s) && s.len() == 2 && s[0].icon == "app" && s[1].icon == "star"
+}
+
 test "the log leaves commands and addresses out" {
     let lost: Vec<str> = []
     let rows = propose(chouse.DEFAULT_CONFIG, [

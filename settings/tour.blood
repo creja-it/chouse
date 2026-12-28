@@ -101,7 +101,7 @@ pub enum TourMsg {
     Finish { settings: bool }
 }
 
-/// The step after the current one; `ring` is whether holding the thumb button opens the ring.
+/// The step after the current one; `ring` is whether the thumb button opens the ring.
 pub fn Tour.following(t: Tour, ring: bool) -> Step {
     let at: u64 = 0
     for i in 0..STEPS.len() { if STEPS[i] == t.step { at = i } }
@@ -180,7 +180,7 @@ pub fn Tour.request(t: Tour, config: str) -> Request {
 }
 
 /// Lays an answer out as rows. False when there was nothing usable in it.
-pub fn Tour.review(mut t: Tour, text: str, config: chouse.Config, changes: Vec<chouse.Change>, source: Source) -> bool {
+pub fn Tour.review(mut t: Tour, text: str, config: chouse.Config, changes: Vec<chouse.Change>, source: Source, found: Vec<(str, str)> = []) -> bool {
     let lost: Vec<str> = []
     let old = t.old_changes()
     let rows: Vec<Row> = []
@@ -190,11 +190,16 @@ pub fn Tour.review(mut t: Tour, text: str, config: chouse.Config, changes: Vec<c
             rows = propose(text, changes, "From ${t.old_name()}", mut lost)
             if t.old is .Some(o) && o.setup is .Some(i) { for x in i.lost { lost.push(x.clone()) } }
         }
-        .Ai | .Pasted => for c in changes {
+        .Ai | .Pasted => { let checked = check_apps(changes, found); for name in checked.missing { lost.push("$name in the ring, which isn't installed") }; for c in checked.changes {
             // What it passed on from the old setup keeps that name.
             let from = if t.bring && has_change(old, c) { "From ${t.old_name()}" } else if t.said_something() { "Your words" } else { "New" }
-            if describe(text, c, from) is .Some(r) { rows.push(r) } else { lost.push(c.key.clone()) }
-        }
+            let .Some(r) = describe(text, c, from) else { lost.push(c.key.clone()); continue }
+            if c.to is .Typed(v) && chouse.parse_action(v) is .Some(a) && a is .App(name) {
+                if is_missing(name, found) { r.chosen = false; r.from = "Not installed" }
+                for (known, path) in found { if known == name { r.app = path.clone() } }
+            }
+            rows.push(r)
+        } }
     }
     if rows.is_empty() { return false }
     t.rows = move rows

@@ -17,7 +17,7 @@ pub fn tour_view(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
                     .Think => think(k, t, mut v)
                     .Review => review(k, t, mut v)
                     .Ink => ink(k, s, mut v)
-                    .Try => try_it(k, t, mut v)
+                    .Try => try_it(k, s, t, mut v)
                     .Goodbye => goodbye(k, t, mut v)
                     .Done => done(k, t, mut v)
                 }
@@ -402,7 +402,7 @@ priv fn review_row(k: Look, r: Row, i: u64, mut v: ui.View<Msg>) {
         v.row("what", ui.Box { gap: 12.0, align: .Center, style: faded }) { mut v =>
             let mono = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MONO), color: .Some(k.dim) })
             v.text_box("key", r.what, .Fixed { pt: 138.0 }, .Hug, mono)
-            v.system_symbol("icon", r.icon, 20.0, 14.0, 1, .Color { color: k.ink })
+            app_or_symbol(mut v, r.app, r.icon, 20.0, 14.0, k.ink)
             words(k, mut v, "value", short(r.value, 60), 14.0, k.bone)
             let from = v.style(ui.Style { font: ui.Font.aligned(12.0, ui.FACE_REGULAR, .Right), color: .Some(k.dim) })
             v.text_box("from", r.from, .Fixed { pt: 104.0 }, .Hug, from)
@@ -451,13 +451,14 @@ priv fn ink(k: Look, s: State, mut v: ui.View<Msg>) {
 
 priv fn has_ink(s: State, i: u64) -> bool { s.colors[0] == INKS[i][0] && s.colors[1] == INKS[i][1] && s.colors[2] == INKS[i][2] }
 
-priv fn try_it(k: Look, t: Tour, mut v: ui.View<Msg>) {
+priv fn try_it(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
+    let twice = if s.config.buttons[0] is .Some(b) { b.double_tap is .Ring } else { false }
     let all = t.swiped && t.ringed && t.scrolled
     place(mut v, "art", 92.0, 66.0, 300.0, 0.0) { mut v => mouse(k, mut v, 430.0, 0) }
     place(mut v, "text", 440.0, 100.0, 370.0, 20.0) { mut v =>
         heading(k, mut v, if all { "You've got it" } else { "Try it for real" }, 32.0)
         move_row(k, mut v, "swipe", "Swipe with your thumb", "Hold the thumb button and flick left or right.", t.swiped, 9)
-        move_row(k, mut v, "ring", "Open the ring", "Hold it still, then move towards an icon.", t.ringed, 10)
+        move_row(k, mut v, "ring", "Open the ring", if twice { "Press twice, and move towards an icon before letting go." } else { "Hold it still, then move towards an icon." }, t.ringed, 10)
         move_row(k, mut v, "scroll", "Scroll", "Turn the wheel over this window.", t.scrolled, 11)
         words(k, mut v, "safe", if t.status.mouse { "Your gestures are only counted here: nothing happens on your Mac yet." } else { "Chouse can't see your mouse yet. Move it, or turn it off and on again." }, 13.0, k.dim)
     }

@@ -35,10 +35,11 @@ pub fn main() -> u8 {
     }
 }
 
-pub fn State.read(mut s: State, path: str) needs { std.sys.Fs } {
+pub fn State.read(mut s: State, path: str) needs { std.sys.Fs, std.sys.Process } {
     try { s.take_in(chouse.load_text(path)?) } catch {
         std.sys.IoError { .. } | std.Malformed { .. } => s.broken = .Some("Can't read $path")
     }
+    s.look_up(s.app_names())
 }
 
 priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
@@ -49,7 +50,7 @@ priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs 
         .Pick(target) => {
             s.notice = ""
             s.picker = .Some(Picker { target, tool: if target is .AppLines { .Apps } else { .Actions } })
-            if s.apps.is_empty() { s.apps = installed_apps() }
+            if s.apps.is_empty() { s.apps = sorted_apps() }
         }
         .Tool(tool) => {
             if s.picker is .Some(p) { s.picker = .Some(Picker { target: p.target, tool }) }
@@ -70,7 +71,7 @@ priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs 
             // Someone may have edited the file since.
             s.read(path)
             if s.broken is .Some(_) { return }
-            if s.change(msg) { s.write(path) }
+            if s.change(msg) { s.write(path); s.look_up(s.app_names()) }
         }
     }
 }
@@ -79,17 +80,23 @@ pub fn State.write(mut s: State, path: str) needs { std.sys.Fs } {
     try { chouse.save_text(path, s.text)? } catch { std.sys.IoError { .. } => s.notice = "Can't write $path" }
 }
 
-priv fn installed_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
-    let found: Vec<str> = []
-    let home = std.sys.Env.var("HOME") ?? ""
-    for dir in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "$home/Applications"] {
-        let entries = std.sys.Fs.list(dir) ?? []
-        for e in entries {
-            if e.name.ends_with(".app") && !e.name.starts_with(".") { found.push("$dir/${e.name}") }
-        }
-    }
+priv fn sorted_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let found = chouse.installed_apps()
     found.sort_by { (a: str, b: str) -> std.Ordering => chouse.upper(app_name(a)).cmp(chouse.upper(app_name(b))) }
     found
+}
+
+/// Asks the agent's program, which has macOS at hand, where these apps are. Only for new names.
+pub fn State.look_up(mut s: State, names: Vec<str>) needs { std.sys.Fs, std.sys.Process } {
+    let new: Vec<str> = []
+    for n in names { if s.app_file(n) is .None && !new.contains(n) { new.push(n.clone()) } }
+    if new.is_empty() { return }
+    let cmd = std.sys.command("/bin/sh")
+    // It exits with 1 when one is missing, and the others still count.
+    cmd.args = ["-c", "\"$$@\"; true", "sh", "${home_bundle()}/MacOS/chouse", "find"]
+    for n in new { cmd.args.push(n.clone()) }
+    let lines = try { std.sys.Process.run(cmd)?.stdout.split("\n") } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => return }
+    for i in 0..std.num.min(new.len(), lines.len()) { s.found.push((new[i].clone(), lines[i].clone())) }
 }
 
 priv fn run(program: str, args: Vec<str>) needs { std.sys.Process } {

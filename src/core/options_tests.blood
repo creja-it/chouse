@@ -103,7 +103,7 @@ test "double tap settings work from the CLI and JSON apply" {
     let cleared = change_settings(next, [unset("buttons.back.double_tap"), unset("gestures.double_tap_ms")])?
     assert value(cleared, "buttons.back.double_tap")? == "\"none\""
     assert value(cleared, "gestures.double_tap_ms")? == "250"
-    assert why("", typed("buttons.back.double_tap", "ring")).contains("only works on hold")
+    assert why("", typed("buttons.back.up", "ring")).contains("only works on hold")
     let applied = change_settings(DEFAULT_CONFIG, parse_changes("{\"buttons.thumb.double_tap\": \"screenshot\", \"gestures.double_tap_ms\": 180}")?)?
     let c = parse_config(applied)?
     assert c.double_tap_ms == 180 && c.buttons[0] is .Some(b) && b.double_tap == Action.Screenshot

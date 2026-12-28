@@ -38,6 +38,7 @@ in `src/core` does, and CI checks it.
 | `action`, `names` | What a button can do, its text form, and how it is named and drawn. |
 | `config`, `options` | The settings, the views other modules need, and pure in-place edits by key. |
 | `config_parser`, `default_config` | TOML to `Config`, and the file written on first run. |
+| `apps` | Which app a name stands for. |
 | `setup_status` | What the agent tells the setup window, as one line of text. |
 | `ink`, `geometry` | The hand-inked shapes of the ring. |
 | `deadline` | The earlier of two optional deadlines. |
@@ -51,6 +52,7 @@ in `src/core` does, and CI checks it.
 | `tap` | Rewrites scroll events. |
 | `ring` | The ring's window. |
 | `perform` | Carries out an `Action`. |
+| `apps` | Finds and opens apps, and their icons. |
 | `menu_bar` | The optional icon in the menu bar. |
 | `permission` | The Accessibility permission. |
 

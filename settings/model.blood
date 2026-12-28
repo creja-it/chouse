@@ -60,6 +60,8 @@ pub struct State {
     pub colors: Vec<str> = ["", "", ""]
     /// Paths of the installed apps, sorted by name.
     pub apps: Vec<str> = []
+    /// Where the apps named in the configuration are; an empty path means nowhere.
+    pub found: Vec<(str, str)> = []
     /// The first run, while it lasts.
     pub tour: Option<Tour> = .None
 }
@@ -284,10 +286,22 @@ pub fn pressed(key: ui.KeyIn, mods: ui.Mods) -> Option<chouse.KeyCombo> {
 }
 
 /// `Safari` from `/Applications/Safari.app`.
-pub fn app_name(path: str) -> str {
-    let last = path.split("/")
-    let name = if last.is_empty() { path.clone() } else { last[last.len() - 1].clone() }
-    if name.ends_with(".app") { name[..name.len() - 4].clone() } else { name }
+pub fn app_name(path: str) -> str { chouse.app_title(path) }
+
+/// `.None` when nobody looked yet.
+pub fn State.app_file(s: State, name: str) -> Option<str> {
+    for (known, path) in s.found { if known == name { return .Some(path.clone()) } }
+    .None
+}
+
+/// The app an action opens, if it's there to draw.
+pub fn State.app_of(s: State, a: chouse.Action) -> str { if a is .App(name) { s.app_file(name) ?? "" } else { "" } }
+
+pub fn State.app_names(s: State) -> Vec<str> {
+    let names: Vec<str> = []
+    for b in s.config.buttons { if b is .Some(x) { for g in 0..chouse.GESTURES.len() { if gesture_action(x, g) is .App(n) { names.push(n.clone()) } } } }
+    for x in s.config.slots { if x.action is .App(n) { names.push(n.clone()) } }
+    names
 }
 
 /// How `app:` names it: a name with a dot in it would be taken for a bundle id.

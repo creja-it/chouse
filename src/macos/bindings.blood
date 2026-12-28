@@ -18,6 +18,7 @@ pub extern service Cf {
     fn retain(o: Obj) -> Obj = "CFRetain"
     fn release(o: Obj) = "CFRelease"
     fn equal(a: Obj, b: Obj) -> u8 = "CFEqual"
+    fn copy_text(s: Obj, buffer: u64, size: i64, encoding: u32) -> u8 = "CFStringGetCString"
     fn number(n: Obj, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue"
     fn port_source(alloc: u64, port: Obj, order: i64) -> Obj = "CFMachPortCreateRunLoopSource"
     fn message_port(alloc: u64, name: Obj, callback: u64, context: u64, free_info: u64) -> Option<Obj> = "CFMessagePortCreateLocal"
@@ -118,6 +119,8 @@ pub extern service Ui {
     @objc_class("NSFont") fn font() -> Obj
     @objc_class("NSEvent") fn event() -> Obj
     @objc_class("NSWorkspace") fn workspace() -> Obj
+    @objc_class("NSURL") fn url() -> Obj
+    @objc_class("NSWorkspaceOpenConfiguration") fn open_config() -> Obj
     @objc_class("CAShapeLayer") fn shape_layer() -> Obj
     @objc_class("CATransaction") fn transaction() -> Obj
     @objc_class("NSRunningApplication") fn running_app() -> Obj
@@ -177,6 +180,13 @@ pub extern service Ui {
     @objc("setContentsScale:") fn set_scale(l: Obj, v: f64)
     @objc("setAnimationDuration:") fn set_duration(c: Obj, seconds: f64)
     @objc("sharedWorkspace") fn shared_workspace(c: Obj) -> Obj
+    @objc("fullPathForApplication:") fn app_by_name(w: Obj, name: Obj) -> Option<Obj>
+    @objc("URLForApplicationWithBundleIdentifier:") fn app_by_id(w: Obj, id: Obj) -> Option<Obj>
+    @objc("path") fn url_path(u: Obj) -> Option<Obj>
+    @objc("fileURLWithPath:") fn file_url(c: Obj, path: Obj) -> Obj
+    @objc("configuration") fn open_options(c: Obj) -> Obj
+    @objc("openApplicationAtURL:configuration:completionHandler:") fn open_app(w: Obj, url: Obj, options: Obj, done: Option<Obj>)
+    @objc("iconForFile:") fn icon_of(w: Obj, path: Obj) -> Obj
     @objc("accessibilityDisplayShouldReduceMotion") fn reduce_motion(w: Obj) -> u8
     @objc("setFrame:") fn set_frame(v: Obj, move r: Rect)
     @objc("addSubview:") fn add(v: Obj, child: Obj)

@@ -72,8 +72,8 @@ priv fn current(s: State, target: Target) -> chouse.Action {
 
 priv fn actions(k: Look, s: State, target: Target, mut v: ui.View<Msg>) {
     let now = chouse.action_text(current(s, target))
-    // The ring only opens from a hold.
-    let ring = target is .Gesture { gesture, .. } && gesture == 5
+    // The ring only opens from a hold or a double click.
+    let ring = target is .Gesture { gesture, .. } && (gesture == 5 || gesture == 6)
     let names: Vec<str> = [n.clone() for n in chouse.PLAIN_ACTIONS if n != "ring" || ring]
     v.col("grid", ui.Box { gap: 6.0 }) { mut v =>
         for row in 0..(names.len() + 2) / 3 {

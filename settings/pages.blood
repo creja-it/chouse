@@ -124,13 +124,13 @@ priv fn buttons_page(k: Look, s: State, mut v: ui.View<Msg>) {
                             _ => [4]
                         }
                         for g in cells {
-                            action_button(k, mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL }, .Pick(.Gesture { button: s.button, gesture: g }))
+                            action_button(k, mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), s.app_of(gesture_action(b, g)), .Fixed { pt: CELL }, .Pick(.Gesture { button: s.button, gesture: g }))
                         }
                     }
                 }
                 v.row("more", ui.Box { gap: 10.0, justify: .Center, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                     for g in [6u64, 5u64] {
-                        action_button(k, mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL * 1.5 + 5.0 }, .Pick(.Gesture { button: s.button, gesture: g }))
+                        action_button(k, mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), s.app_of(gesture_action(b, g)), .Fixed { pt: CELL * 1.5 + 5.0 }, .Pick(.Gesture { button: s.button, gesture: g }))
                     }
                 }
             }
@@ -183,7 +183,10 @@ priv fn ring_preview(k: Look, s: State, mut v: ui.View<Msg>) {
                     v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, s.config.slots[i].label)
                     v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
                         let ink = if here { rgb(c.background) } else { rgb(c.icons).with_alpha(0.82) }
-                        v.system_symbol("icon", s.config.slots[i].icon, (28.0 * zoom).to_f32(), (19.0 * zoom).to_f32(), 1, .Color { color: ink })
+                        let slot = s.config.slots[i]
+                        let app = if slot.icon == chouse.APP_ICON { s.app_of(slot.action) } else { "" }
+                        let box: f64 = if app.is_empty() { 28.0 } else { 32.0 }
+                        app_or_symbol(mut v, app, slot.icon, (box * zoom).to_f32(), (19.0 * zoom).to_f32(), ink)
                     }
                 }
             }
@@ -234,14 +237,19 @@ priv fn slot_editor(k: Look, s: State, i: u64, mut v: ui.View<Msg>) {
         symbol_button(k, mut v, "remove", "trash", "Remove", count > 2, .RemoveSlot(i))
         symbol_button(k, mut v, "done", "xmark", "Done", true, .Slot(.None))
     }
-    action_button(k, mut v, "action", "Does", slot.action, .Fill, .Pick(.Slot { index: i }))
+    action_button(k, mut v, "action", "Does", slot.action, s.app_of(slot.action), .Fill, .Pick(.Slot { index: i }))
     v.col("label", ui.Box { gap: 6.0 }) { mut v =>
         caps(k, mut v, "caption", "Label", k.dim)
         // The key goes with the slot: each has an undo of its own.
         field(k, mut v, "label$i", "Label", slot.label, .Fill) { move t => .SetText { path: "ring.slot[$i].label", text: t } }
     }
     v.col("icon", ui.Box { gap: 6.0 }) { mut v =>
-        caps(k, mut v, "caption", "Icon: any SF Symbol", k.dim)
+        v.row("head", ui.Box { align: .Center }) { mut v =>
+            let own = slot.action is .App(_) && slot.icon == chouse.APP_ICON
+            caps(k, mut v, "caption", if own { "Icon: the app's own" } else { "Icon: any SF Symbol" }, k.dim)
+            v.space()
+            if slot.action is .App(_) && !own { button(k, mut v, "own", "Use the app's own", .SetText { path: "ring.slot[$i].icon", text: chouse.APP_ICON.clone() }) }
+        }
         field(k, mut v, "icon$i", "Icon", slot.icon, .Fill) { move t => .SetText { path: "ring.slot[$i].icon", text: t } }
         for row in 0..4 {
             v.row_ix(row, ui.Box { gap: 4.0 }) { mut v =>

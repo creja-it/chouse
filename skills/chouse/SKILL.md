@@ -61,8 +61,10 @@ With `--json` the reply is one object: `{"ok":true,...}` or `{"ok":false,"error"
   `double_tap`, `left`, `right`, `up`, `down`, `hold`. A `null` value means macOS handles that button.
 - Giving a gesture to a button that macOS handled also sets its `tap`, so the click keeps working.
 - With a `double_tap`, that button's single `tap` waits `gestures.double_tap_ms` before acting.
-- The ring opens from a button's `hold` set to `ring`.
-- Icons are SF Symbols names. An unknown one is refused.
+- The ring opens from a button's `hold` or `double_tap` set to `ring`. If the user doesn't like long presses, use
+  `double_tap` and set `hold` to `none`: it opens on the second press, without waiting.
+- Icons are SF Symbols names. An unknown one is refused. For an `app:` slot use `app`: it shows the app's own icon.
+- `chouse find "App Name" --json` tells whether an app is installed. Check before using it in `app:`.
 - An app's bundle id: `osascript -e 'id of app "Preview"'`.
 - To undo, note the values from step 1 before changing them and set them back.
 - The file is `~/.config/chouse/config.toml`. Prefer the commands: they validate, and keep comments.

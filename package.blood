@@ -34,6 +34,8 @@ Package {
             "colorWithSRGBRed:green:blue:alpha:", "clearColor", "CGColor",
             "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:",
             "CGEvent", "runningApplicationWithProcessIdentifier:", "bundleIdentifier",
+            "NSURL", "NSWorkspaceOpenConfiguration", "fullPathForApplication:", "URLForApplicationWithBundleIdentifier:",
+            "path", "fileURLWithPath:", "configuration", "openApplicationAtURL:configuration:completionHandler:", "iconForFile:",
         ]
         macos: Link { frameworks: ["ApplicationServices", "AppKit", "QuartzCore", "CoreServices", "IOKit"] }
     }

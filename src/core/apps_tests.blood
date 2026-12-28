@@ -1,0 +1,11 @@
+namespace chouse
+
+test "an app is found by the name people give it" {
+    let paths: Vec<str> = ["/Applications/T3 Code (Nightly).app", "/Applications/Notes Pro Max.app", "/Applications/Notes Pro.app", "/System/Applications/Notes.app"]
+    assert match_app("T3 Code", paths) == .Some("/Applications/T3 Code (Nightly).app")
+    assert match_app("notes", paths) == .Some("/System/Applications/Notes.app")
+    assert match_app("Notes Pr", paths) is .None
+    assert match_app("Slack", paths) is .None && match_app("", paths) is .None
+    assert match_app("Notes", ["/A/Notes Pro Max.app", "/A/Notes Pro.app"]) == .Some("/A/Notes Pro.app")
+    assert is_bundle_id("com.apple.Safari") && !is_bundle_id("/Applications/draw.io.app") && !is_bundle_id("T3 Code")
+}

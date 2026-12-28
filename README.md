@@ -15,7 +15,7 @@ process, written entirely in [Blood](https://github.com/anomalyco/blood).
 
 - **Buttons and gestures.** Tap, double tap, swipe in four directions or hold: the thumb button, the one behind
   the wheel, middle, back and forward.
-- **Action ring.** Hold a button and a ring of shortcuts opens around the pointer. Move towards one
+- **Action ring.** Hold a button, or press it twice, and a ring of shortcuts opens around the pointer. Move towards one
   and let go; let go in the middle to cancel.
 - **Separate scrolling.** Direction and speed for the mouse and for the trackpad, with per-app
   values.
@@ -103,7 +103,7 @@ up = "key:cmd+t"
 
 [[ring.slot]]            # 2 to 12, clockwise from the top
 label = "Notes"
-icon = "note.text"       # any SF Symbol
+icon = "app"             # the app's own icon, or any SF Symbol
 action = "app:Notes"
 ```
 
@@ -124,7 +124,7 @@ icons = "#111827"
 | `middle_click` `back` `forward` | mouse buttons |
 | `screenshot` | select an area, copy it |
 | `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
-| `none`, `ring` (only for `hold`) | |
+| `none`, `ring` (only for `hold` and `double_tap`) | |
 
 ### From the terminal
 

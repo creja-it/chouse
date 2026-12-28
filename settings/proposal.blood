@@ -5,6 +5,8 @@ pub struct Row {
     /// `Thumb, left`.
     pub what: str
     pub icon: str
+    /// The app it opens, when its own icon can be shown.
+    pub app: str = ""
     pub value: str
     /// The part of the mouse it's about, as in `mouse_art`.
     pub part: u64
@@ -136,6 +138,46 @@ pub fn log_line(r: Row) -> str {
 
 priv fn without_private(value: str) -> str {
     if value.starts_with("shell:") { "shell:..." } else if value.starts_with("url:") { "url:..." } else { value.clone() }
+}
+
+/// What an AI proposed, with every app checked against this Mac. `found` says where each one is.
+pub struct Checked { pub changes: Vec<chouse.Change> = [], pub missing: Vec<str> = [] }
+
+/// Slots show their app's own icon instead of a guess, and leave when the app isn't installed.
+pub fn check_apps(changes: Vec<chouse.Change>, found: Vec<(str, str)>) -> Checked {
+    let done = Checked {}
+    for c in changes {
+        let .Slots(slots) = c.to else { done.changes.push(c.clone()); continue }
+        let kept: Vec<chouse.Slot> = []
+        for s in slots {
+            let slot = s.clone()
+            if s.action is .App(name) {
+                if is_missing(name, found) { done.missing.push(name.clone()); continue }
+                slot.icon = chouse.APP_ICON.clone()
+            }
+            kept.push(move slot)
+        }
+        done.changes.push(chouse.Change { key: c.key.clone(), to: .Slots(move kept) })
+    }
+    done
+}
+
+pub fn is_missing(name: str, found: Vec<(str, str)>) -> bool {
+    for (known, path) in found { if known == name { return path.is_empty() } }
+    false
+}
+
+/// The apps `changes` open.
+pub fn apps_in(changes: Vec<chouse.Change>) -> Vec<str> {
+    let names: Vec<str> = []
+    for c in changes {
+        match c.to {
+            .Slots(slots) => for s in slots { if s.action is .App(n) { names.push(n.clone()) } }
+            .Typed(v) => if chouse.parse_action(v) is .Some(a) && a is .App(n) { names.push(n.clone()) }
+            .Unset => {}
+        }
+    }
+    names
 }
 
 /// What the switches add up to.

@@ -102,6 +102,18 @@ test "a waiting tap isn't lost to a late press, another button or a lost mouse" 
     assert lost.deadline() == .None
 }
 
+test "a double tap opens the ring on its second press, without waiting" {
+    let opts = GestureOptions { swipes: true, double: true, double_ring: true }
+    let g = Gesture.new()
+    let _ = g.down(opts, 0)
+    let _ = g.up(80)
+    assert g.down(opts, 200) == .Some(Out.RingOpen)
+    assert g.deadline() == .None
+    assert g.move_by(0, -60) == .Some(Out.RingSelect(.Some(0)))
+    assert g.up(300) == .Some(Out.RingCommit(0))
+    assert g.is_free()
+}
+
 test "swipes and holds work with a double tap mapped" {
     let g = Gesture.new()
     let _ = g.down(DOUBLE, 0)

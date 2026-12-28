@@ -41,7 +41,7 @@ pub const DEFAULT_CONFIG: str = """
     #   screenshot, play_pause, next_track, previous_track, mute, volume_up, volume_down,
     #   middle_click, back, forward
     #   "key:cmd+shift+4"   "app:Safari"   "url:https://…"   "shell:say hello"
-    #   ring (only for hold)
+    #   ring (only for hold and double_tap)
     [buttons.thumb]
     tap = "mission_control"
     left = "space_left"

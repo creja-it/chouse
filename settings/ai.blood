@@ -53,11 +53,11 @@ pub fn request_text(r: Request) -> str {
         s.push("- ${x.key} (${x.kind}${if x.hi > x.lo { ", ${x.limit(x.lo)} to ${x.limit(x.hi)}" } else { "" }}): ${x.about}\n")
     }
     s.push("- The same buttons.* keys exist for wheel_mode (the button behind the wheel), middle, back and forward.\n")
-    s.push("- ring.slot (slots, 2 to 12): the whole ring, clockwise from the top, as a list of {\"label\", \"icon\", \"action\"}; icon is an SF Symbols name.\n")
+    s.push("- ring.slot (slots, 2 to 12): the whole ring, clockwise from the top, as a list of {\"label\", \"icon\", \"action\"}; icon is an SF Symbols name, and \"app\" for app: actions, which shows the app's real icon.\n")
     s.push("- scroll.mouse.apps.\"BUNDLE.ID\" (integer, 0 to 100): lines per notch in one app.\n")
     s.push("\nActions: ")
     for a in chouse.PLAIN_ACTIONS { s.push("$a, ") }
-    s.push("key:cmd+shift+4, app:NAME, url:https://... \"ring\" only works on hold.\nKeys in key: are ${std.text.join(chouse.key_names(), " ")}, with ctrl, alt, shift and cmd.\n")
+    s.push("key:cmd+shift+4, app:NAME, url:https://... \"ring\" only works on hold and double_tap.\nKeys in key: are ${std.text.join(chouse.key_names(), " ")}, with ctrl, alt, shift and cmd.\n")
     s.push("\nThe configuration now:\n${r.config}\n")
     s
 }
@@ -67,7 +67,9 @@ priv const RULES: str = """
     Rules:
     - "settings" is a string holding one JSON object of SETTING: VALUE, with only what should change. Example: "{\"buttons.thumb.up\": \"app:Slack\", \"mouse.dpi\": 1200}".
     - Change as little as gives them something useful: usually 3 to 8 settings.
-    - Keep "ring" on buttons.thumb.hold. Put their apps and most used shortcuts in ring.slot, 6 to 8 of them.
+    - What they said comes first: before these rules, their old setup and the configuration now. If they don't like a gesture, take it off every button that uses it, by setting it to "none", and put what it did somewhere else.
+    - "ring" goes on buttons.thumb.hold. For someone who doesn't like long presses, set buttons.thumb.hold to "none" and buttons.thumb.double_tap to "ring": it opens on the second press, without waiting.
+    - Name apps exactly as Finder does. Put their apps and most used shortcuts in ring.slot, 6 to 8 of them.
     - Never use shell: actions.
     - "why" is one short sentence, in their language, about what you chose. "question" and "options" are in their language too.
 
