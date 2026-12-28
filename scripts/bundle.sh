@@ -10,11 +10,12 @@ app=dist/Chouse.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp assets/icon.icns scripts/login-agent.sh skills/chouse/SKILL.md "$app/Contents/Resources/"
-blood build chouse.main -o "$app/Contents/MacOS/chouse"
+# For size: a quarter smaller, and nothing here is busy long enough to notice the difference in speed.
+blood build chouse.main --opt s -o "$app/Contents/MacOS/chouse"
 settings="$app/Contents/Applications/Chouse Settings.app"
 mkdir -p "$settings/Contents/MacOS" "$settings/Contents/Resources"
 cp assets/icon.icns "$settings/Contents/Resources/"
-blood build chouse.settings.main -o "$settings/Contents/MacOS/chouse-settings"
+blood build chouse.settings.main --opt s -o "$settings/Contents/MacOS/chouse-settings"
 version=$("$app/Contents/MacOS/chouse" version | cut -d' ' -f2)
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

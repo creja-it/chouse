@@ -6,7 +6,7 @@ priv fn say(m: TourMsg) -> Msg { .Tour(m.clone()) }
 pub fn tour_view(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
     v.stack("tour", ui.Box { h: .Fill }) { mut v =>
         if t.step is .Open { opening(k, t, mut v) } else {
-            let fresh = v.style(ui.Style { fade_enter: true, transition: .Curve(ui.motion.SETTLE.enter) })
+            let fresh = v.style(ui.Style { fade_enter: true, transition: .Curve(motion.SETTLE.enter) })
             v.stack("step-${t.step}", ui.Box { h: .Fill, style: fresh }) { mut v =>
                 match t.step {
                     .Open => {}
@@ -38,7 +38,7 @@ pub fn tour_view(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
 
 /// Ink rising along the bottom edge as setup goes on.
 priv fn level(k: Look, t: Tour, mut v: ui.View<Msg>) {
-    let w = v.spring("level", t.progress(), ui.motion.DRIFT) * v.vp().w
+    let w = v.spring("level", t.progress(), motion.DRIFT) * v.vp().w
     if w < 4.0 { return }
     v.col("level", ui.Box { h: .Fill, justify: .End }) { mut v =>
         v.decorative()
@@ -121,8 +121,8 @@ priv fn mouse(k: Look, mut v: ui.View<Msg>, height: f64, lit: u64) {
 // Steps
 
 priv fn opening(k: Look, t: Tour, mut v: ui.View<Msg>) {
-    let fall = v.spring("fall", if t.curtain > 0 { 1.0 } else { 0.0 }, ui.motion.DRIFT).to_f64()
-    let flood = v.spring("flood", if t.curtain > 1 { 1.0 } else { 0.0 }, ui.motion.DRIFT).to_f64()
+    let fall = v.spring("fall", if t.curtain > 0 { 1.0 } else { 0.0 }, motion.DRIFT).to_f64()
+    let flood = v.spring("flood", if t.curtain > 1 { 1.0 } else { 0.0 }, motion.DRIFT).to_f64()
     let w = v.vp().w.to_f64()
     let h = v.vp().h.to_f64()
     v.stack("curtain", ui.Box { h: .Fill }) { mut v =>
@@ -356,7 +356,7 @@ priv fn think(k: Look, t: Tour, mut v: ui.View<Msg>) {
         }
     }
     // The drop fills up, and never quite does until the answer is here.
-    let full = v.spring("full", 1.0 - 8.0 / (8.0 + t.beats.to_f32()), ui.motion.DRIFT)
+    let full = v.spring("full", 1.0 - 8.0 / (8.0 + t.beats.to_f32()), motion.DRIFT)
     v.col("drop", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 640.0, top: 150.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.stack("in", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 180.0 } }) { mut v =>
             v.decorative()
@@ -469,7 +469,7 @@ priv fn try_it(k: Look, t: Tour, mut v: ui.View<Msg>) {
 }
 
 priv fn move_row(k: Look, mut v: ui.View<Msg>, key: str, title: str, how: str, did: bool, seed: u64) {
-    let wet = v.spring("$key-wet", if did { 1.0 } else { 0.0 }, ui.motion.POP).to_f64()
+    let wet = v.spring("$key-wet", if did { 1.0 } else { 0.0 }, motion.POP).to_f64()
     v.row(key, ui.Box { gap: 16.0, align: .Center }) { mut v =>
         v.stack("drop", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 42.0 } }) { mut v =>
             v.describe(0, if did { "Done" } else { "To do" })

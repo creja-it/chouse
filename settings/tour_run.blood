@@ -137,14 +137,14 @@ priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: u
         .Scrolled => t.scrolled = true
         .Trash => if t.old is .Some(o) {
             if o.guarded {
-                let _ = attempt("/usr/bin/open", ["-R", o.app])
+                let _ = attempt("/usr/bin/open", ["-R", o.app.clone()])
                 t.notice = "It's selected in the Finder. When you're done, go on from here."
             } else if throw_away(o) {
                 log("${o.name} is in the Trash")
                 t.fate = .Trashed
                 t.enter(mut s, .Done, mut cmds)
             } else {
-                let _ = attempt("/usr/bin/open", ["-R", o.app])
+                let _ = attempt("/usr/bin/open", ["-R", o.app.clone()])
                 log("${o.name} couldn't go to the Trash")
                 t.notice = "macOS didn't let Chouse move it. It's selected in the Finder: drag it to the Trash yourself."
             }

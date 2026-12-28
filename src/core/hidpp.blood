@@ -215,6 +215,7 @@ priv fn Link.send(mut l: Link, job: Job, now: u64) {
     }
     let call = (function << 4) | SOFTWARE_ID
     let frame: Vec<u8> = [0x11, job.id, feature, call, p[0], p[1], p[2], p[3]]
+    frame.reserve(12)
     while frame.len() < 20 { frame.push(0) }
     l.out.push(move frame)
     l.job = .Some(Job { sent_feature: feature, sent_function: call, expires: now + REPLY_MS, ..job })
