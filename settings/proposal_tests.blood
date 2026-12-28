@@ -14,6 +14,16 @@ test "a proposal reads like a sentence and leaves shell commands off" {
     assert accepted(rows).len() == 2
 }
 
+test "the log leaves commands and addresses out" {
+    let lost: Vec<str> = []
+    let rows = propose(chouse.DEFAULT_CONFIG, [
+        change("buttons.back.up", "app:Slack"), change("buttons.back.down", "shell:echo secret"), change("buttons.back.left", "url:https://secret.example"),
+    ], "Your words", mut lost)
+    assert log_line(rows[0]) == "on: buttons.back.up = app:Slack"
+    assert log_line(rows[1]) == "off: buttons.back.down = shell:..."
+    assert log_line(rows[2]) == "on: buttons.back.left = url:..."
+}
+
 test "switching off what Chouse does today undoes it" {
     let text = chouse.DEFAULT_CONFIG
     let rows = propose_current(text, chouse.parse_config(text)?, "Chouse")

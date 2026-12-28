@@ -48,6 +48,7 @@ about two minutes:
 
 You can skip it, and find it again in the settings, under Mouse. What you write goes only to the AI you
 pick, which runs as its own program with your account: Chouse itself still has no network access.
+Each step is noted in `~/Library/Logs/chouse.log`, without what you wrote.
 
 You can also download the app from the [releases](https://github.com/creja-it/chouse/releases) and
 move it to Applications.

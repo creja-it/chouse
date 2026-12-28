@@ -9,8 +9,22 @@ priv const PATIENCE: u64 = 300
 priv const PRIVACY: str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 
 pub fn new_tour() -> Tour needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    Tour { status: chouse.read_status() ?? chouse.SetupStatus {}, old: find_old(), agents: find_agents() }
+    let t = Tour { status: chouse.read_status() ?? chouse.SetupStatus {}, old: find_old(), agents: find_agents() }
+    let found: Vec<str> = []
+    for a in t.agents { found.push(agent_program(a.kind)) }
+    if t.old is .Some(o) { found.push("${o.name}${if o.running { " (running)" } else { "" }} with ${t.old_changes().len()} settings") }
+    log("started, permission ${t.status.allowed}, mouse ${t.status.mouse}, found: ${std.text.join(found, ", ")}")
+    t
 }
+
+/// A line in the agent's log. People attach it to public reports: what they wrote and the AI's questions
+/// stay out of it.
+priv fn log(line: str) needs { std.sys.Process } {
+    let script = "d=\"$$HOME/Library/Logs\"; mkdir -p \"$$d\"; echo \"chouse setup: $$(date '+%F %T') $$1\" >>\"$$d/chouse.log\""
+    let _ = attempt("/bin/sh", ["-c", script, "sh", line.clone()])
+}
+
+priv fn Tour.waited(t: Tour) -> str { "${t.beats * 3 / 10} s" }
 
 priv fn beat(t: Tour, mut cmds: ui.Cmds<Msg>) { cmds.after(std.time.millis(BEAT_MS), .Tour(.Beat(t.turn))) }
 
@@ -27,6 +41,7 @@ pub fn tour_update(mut s: State, path: str, msg: TourMsg, mut cmds: ui.Cmds<Msg>
     if msg is .Finish { settings } {
         if t.skill && !t.agents.is_empty() { let _ = attempt("${home_bundle()}/MacOS/chouse", ["skill", "install"]) }
         chouse.end_setup()
+        log("finished, skill for AI agents: ${t.skill && !t.agents.is_empty()}")
         s.slot = .None
         if !settings { cmds.quit() }
         return
@@ -40,6 +55,7 @@ pub fn leave_tour(s: State) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let .Some(t) = s.tour else { return }
     stop_ai()
     chouse.drop_note(chouse.PRACTICE)
+    log("window closed on ${"${t.step}".replace("Step.", "")}")
     if t.step is .Done { chouse.end_setup(); return }
     if t.paused && t.old is .Some(o) && t.fate is .Undecided { reopen(o) }
 }
@@ -108,8 +124,9 @@ priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: u
             try {
                 let next = chouse.change_settings(s.text, accepted(t.rows))?
                 if next != s.text { s.take_in(next); s.write(path) }
-            } catch { chouse.ConfigError { msg } => { t.notice = msg; return } }
-            if !s.notice.is_empty() { t.notice = s.notice.clone(); return }
+            } catch { chouse.ConfigError { msg } => { log("not saved: the settings don't fit together"); t.notice = msg; return } }
+            if !s.notice.is_empty() { log("not saved: ${s.notice}"); t.notice = s.notice.clone(); return }
+            for row in t.rows { log("accepted, ${log_line(row)}") }
             t.enter(mut s, .Ink, mut cmds)
         }
         .Rethink => t.enter(mut s, .Tell, mut cmds)
@@ -123,10 +140,12 @@ priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: u
                 let _ = attempt("/usr/bin/open", ["-R", o.app])
                 t.notice = "It's selected in the Finder. When you're done, go on from here."
             } else if throw_away(o) {
+                log("${o.name} is in the Trash")
                 t.fate = .Trashed
                 t.enter(mut s, .Done, mut cmds)
             } else {
                 let _ = attempt("/usr/bin/open", ["-R", o.app])
+                log("${o.name} couldn't go to the Trash")
                 t.notice = "macOS didn't let Chouse move it. It's selected in the Finder: drag it to the Trash yourself."
             }
         }
@@ -148,6 +167,7 @@ priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: u
 
 priv fn Tour.enter(mut t: Tour, mut s: State, step: Step, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     t.go(step)
+    log("step ${"$step".replace("Step.", "")}")
     if t.practises() { let _ = chouse.leave_note(chouse.PRACTICE, "") } else { chouse.drop_note(chouse.PRACTICE) }
     // One icon chosen, to show the ink at work.
     s.slot = if step is .Ink && s.config.slots.len() > 1 { .Some(1) } else { .None }
@@ -162,7 +182,11 @@ priv fn Tour.watch(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>)
         return
     }
     if t.step is .Think { t.watch_ai(mut s, path, mut cmds); return }
-    if chouse.read_status() is .Some(now) { t.saw(now, s.config.slots) }
+    if chouse.read_status() is .Some(now) {
+        if now.allowed != t.status.allowed || now.mouse != t.status.mouse { log("permission ${now.allowed}, mouse ${now.mouse}") }
+        if now.seen != t.status.seen && !now.gesture.is_empty() { log("gesture: ${now.gesture}") }
+        t.saw(now, s.config.slots)
+    }
     if t.step is .Permission && t.status.allowed { t.enter(mut s, t.following(opens_ring(s)), mut cmds); return }
     if t.step is .Pause && t.old is .Some(o) {
         if !chouse.is_running(o.process) {
@@ -201,6 +225,7 @@ priv fn Tour.ask(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>) n
     s.read(path)
     t.problem = ""
     let agent = t.agents[t.agent]
+    log("asking ${agent_program(agent.kind)}${if t.reply.is_empty() { "" } else { ", after its question" }}")
     let ready = chouse.leave_note("ai/request.txt", request_text(t.request(s.text))) && chouse.leave_note("ai/schema.json", ANSWER_SCHEMA)
         && chouse.leave_note("ai/ask.sh", ASK_SCRIPT) && chouse.leave_note("ai/empty/.keep", "")
     t.enter(mut s, .Think, mut cmds)
@@ -233,8 +258,10 @@ priv fn Tour.watch_ai(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Ms
         s.read(path)
         t.take_answer(mut s, text, .Ai, mut cmds)
         if text.trim().is_empty() && !said.is_empty() { t.problem = said }
+        if !t.problem.is_empty() { log(if t.problem.starts_with("It asked") { "it asked again instead of answering" } else { "no usable answer: ${t.problem}" }) }
         stop_ai()
     } else if t.beats > PATIENCE {
+        log("no answer after ${t.waited()}")
         stop_ai()
         t.problem = "It took too long."
     }
@@ -252,6 +279,7 @@ priv fn Tour.take_answer(mut t: Tour, mut s: State, text: str, source: Source, m
             if source is .Ai && t.reply.is_empty() {
                 t.question = question.clone()
                 t.options = options.clone()
+                log("a question after ${t.waited()}")
                 return
             }
             "It asked: $question Answer it there, then copy the next answer."
@@ -259,6 +287,7 @@ priv fn Tour.take_answer(mut t: Tour, mut s: State, text: str, source: Source, m
         .Settings { changes, why } => {
             if t.review(s.text, s.config, changes, source) {
                 t.why = why.clone()
+                log("a proposal after ${t.waited()}, ${t.rows.len()} rows${if t.lost.is_empty() { "" } else { ", not understood: ${std.text.join(t.lost, ", ")}" }}")
                 t.enter(mut s, .Review, mut cmds)
                 return
             }

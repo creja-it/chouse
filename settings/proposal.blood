@@ -120,6 +120,24 @@ pub fn propose_current(text: str, c: chouse.Config, from: str) -> Vec<Row> {
     rows
 }
 
+/// `on buttons.thumb.up = app:Slack`, for the log. Commands and addresses may be private.
+pub fn log_line(r: Row) -> str {
+    let value = match r.on.to {
+        .Unset => "default"
+        .Typed(v) => without_private(v)
+        .Slots(slots) => {
+            let all: Vec<str> = []
+            for s in slots { all.push(without_private(chouse.action_text(s.action))) }
+            std.text.join(all, ", ")
+        }
+    }
+    "${if r.chosen { "on" } else { "off" }}: ${r.on.key} = $value"
+}
+
+priv fn without_private(value: str) -> str {
+    if value.starts_with("shell:") { "shell:..." } else if value.starts_with("url:") { "url:..." } else { value.clone() }
+}
+
 /// What the switches add up to.
 pub fn accepted(rows: Vec<Row>) -> Vec<chouse.Change> {
     let all: Vec<chouse.Change> = []
