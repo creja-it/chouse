@@ -1,4 +1,4 @@
-/// Turns one held button into a tap, a swipe, a long press or a ring selection.
+/// Turns one button into a tap, a double tap, a swipe, a long press or a ring selection.
 /// Pure state machine: the caller supplies the time and performs what `Out` says.
 namespace chouse
 
@@ -11,6 +11,7 @@ pub enum Hold { Nothing, Action, Ring }
 @derive(Copy, Eq, Show)
 pub enum Out {
     Tap
+    DoubleTap
     Swipe(Dir)
     LongPress
     RingOpen
@@ -25,21 +26,25 @@ pub struct GestureOptions {
     /// Whether any direction is mapped; otherwise movement never spoils a tap.
     pub swipes: bool = false
     pub hold_ms: u64 = 250
+    /// Whether a double tap is mapped; otherwise a tap needn't wait for a second one.
+    pub double: bool = false
+    /// From the first release to the second press.
+    pub double_ms: u64 = 250
     /// Sensor counts of travel that make a swipe.
     pub threshold: f64 = 40.0
     pub slots: u64 = 8
 }
 
 @derive(Copy, Eq, Show)
-priv enum Phase { Idle, Pressed, Spent, Ring }
+priv enum Phase { Idle, Pressed, Spent, Ring, Tapped }
 
-@derive(Copy)
 pub struct Gesture {
     priv phase: Phase
     priv opts: GestureOptions
     priv x: f64
     priv y: f64
-    priv ring_at: u64
+    /// When a press becomes a hold, or a tap stops waiting for a second one.
+    priv due: u64
     priv selected: Option<u64>
 }
 
@@ -48,29 +53,50 @@ priv const RING_REACH: f64 = 120.0
 priv const RING_DEAD_ZONE: f64 = 35.0
 
 pub fn Gesture.new() -> Gesture {
-    Gesture { phase: .Idle, opts: GestureOptions {}, x: 0.0, y: 0.0, ring_at: 0, selected: .None }
+    Gesture { phase: .Idle, opts: GestureOptions {}, x: 0.0, y: 0.0, due: 0, selected: .None }
 }
 
-pub fn Gesture.is_idle(g: Gesture) -> bool { g.phase == Phase.Idle }
+/// Whether a new press counts; while a button is held, the others don't.
+pub fn Gesture.is_free(g: Gesture) -> bool { g.phase == Phase.Idle || g.phase == Phase.Tapped }
 
-pub fn Gesture.down(mut g: Gesture, opts: GestureOptions, now: u64) {
-    if g.phase != Phase.Idle { return }
+/// Call before `down`: gives back a waiting tap that the new press can't double, because it came too
+/// late or from another button.
+pub fn Gesture.settle(mut g: Gesture, same_button: bool, now: u64) -> Option<Out> {
+    if g.phase != Phase.Tapped || (same_button && now < g.due) { return .None }
+    g.phase = .Idle
+    .Some(.Tap)
+}
+
+pub fn Gesture.down(mut g: Gesture, opts: GestureOptions, now: u64) -> Option<Out> {
+    if g.phase == Phase.Tapped {
+        if now < g.due {
+            g.phase = .Spent
+            return .Some(.DoubleTap)
+        }
+        g.phase = .Idle
+    }
+    if g.phase != Phase.Idle { return .None }
     g.phase = .Pressed
     g.opts = opts
     g.x = 0.0
     g.y = 0.0
     g.selected = .None
-    g.ring_at = now + opts.hold_ms
+    g.due = now + opts.hold_ms
+    .None
 }
 
 /// When `tick` must next run, if at all.
 pub fn Gesture.deadline(g: Gesture) -> Option<u64> {
-    if g.phase == Phase.Pressed && g.opts.hold != Hold.Nothing { .Some(g.ring_at) } else { .None }
+    if g.phase == Phase.Tapped || (g.phase == Phase.Pressed && g.opts.hold != Hold.Nothing) { .Some(g.due) } else { .None }
 }
 
 pub fn Gesture.tick(mut g: Gesture, now: u64) -> Option<Out> {
     let .Some(at) = g.deadline() else { return .None }
     if now < at { return .None }
+    if g.phase == Phase.Tapped {
+        g.phase = .Idle
+        return .Some(.Tap)
+    }
     g.x = 0.0
     g.y = 0.0
     if g.opts.hold == Hold.Ring {
@@ -113,8 +139,14 @@ pub fn Gesture.move_by(mut g: Gesture, dx: i64, dy: i64) -> Option<Out> {
     .Some(.RingSelect(slot))
 }
 
-pub fn Gesture.up(mut g: Gesture) -> Option<Out> {
+pub fn Gesture.up(mut g: Gesture, now: u64) -> Option<Out> {
     let was = g.phase
+    if was == Phase.Tapped { return .None }
+    if was == Phase.Pressed && g.opts.double {
+        g.phase = .Tapped
+        g.due = now + g.opts.double_ms
+        return .None
+    }
     g.phase = .Idle
     match was {
         .Pressed => .Some(.Tap)
@@ -122,15 +154,19 @@ pub fn Gesture.up(mut g: Gesture) -> Option<Out> {
             .Some(i) => .Some(.RingCommit(i))
             .None => .Some(.RingCancel)
         }
-        .Idle | .Spent => .None
+        .Idle | .Spent | .Tapped => .None
     }
 }
 
-/// The mouse vanished or the configuration changed mid-gesture.
+/// The mouse vanished or the configuration changed mid-gesture. A tap already made still counts.
 pub fn Gesture.cancel(mut g: Gesture) -> Option<Out> {
     let was = g.phase
     g.phase = .Idle
-    if was == Phase.Ring { .Some(.RingCancel) } else { .None }
+    match was {
+        .Ring => .Some(.RingCancel)
+        .Tapped => .Some(.Tap)
+        .Idle | .Pressed | .Spent => .None
+    }
 }
 
 /// Slot 0 is at the top, then clockwise; `y` grows downwards.

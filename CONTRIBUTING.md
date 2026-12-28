@@ -49,6 +49,7 @@ action or a configuration key.
 - C callbacks only queue. The loop in `src/app/agent.blood` owns the state.
 - No polling and no network.
 - One file, one job. Comments say why, not what.
+- Everything configurable in `config.toml` or the settings window must also be configurable from the CLI (`src/core/options.blood`, `chouse settings`), and reflected in `skills/chouse/SKILL.md`.
 - No new dependency without talking about it first.
 
 ## Pull requests

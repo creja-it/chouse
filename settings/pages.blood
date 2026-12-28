@@ -79,7 +79,8 @@ pub fn gesture_title(gesture: u64) -> str {
         2 => "→ Right"
         3 => "↑ Up"
         4 => "↓ Down"
-        _ => "Hold"
+        5 => "Press and hold"
+        _ => "Double click"
     }
 }
 
@@ -125,8 +126,10 @@ priv fn buttons_page(s: State, mut v: ui.View<Msg>) {
                         }
                     }
                 }
-                v.row("hold", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    action_button(mut v, "hold", "Press and hold", b.hold, .Fixed { pt: CELL * 3.0 + 20.0 }, .Pick(.Gesture { button: s.button, gesture: 5 }))
+                v.row("more", ui.Box { gap: 10.0, justify: .Center, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    for g in [6u64, 5u64] {
+                        action_button(mut v, chouse.GESTURES[g], gesture_title(g), gesture_action(b, g), .Fixed { pt: CELL * 1.5 + 5.0 }, .Pick(.Gesture { button: s.button, gesture: g }))
+                    }
                 }
             }
         }
@@ -390,7 +393,7 @@ priv fn wheel_choice(mut v: ui.View<Msg>, i: u64, here: bool) {
 }
 
 priv fn mouse_page(s: State, mut v: ui.View<Msg>) {
-    v.col("mouse-page", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+    v.scroll("mouse-page", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
         let dpi = s.config.dpi
         setting(mut v, "set-dpi", "Set the pointer speed", "Off leaves whatever the mouse remembers.") { mut v =>
             switch(mut v, "switch", "Set the pointer speed", dpi is .Some(_), .Set { path: "mouse.dpi", value: if dpi is .Some(_) { "\"keep\"" } else { "1000" } })
@@ -419,6 +422,11 @@ priv fn mouse_page(s: State, mut v: ui.View<Msg>) {
         setting(mut v, "hold", "Long press", "How long until a press counts as a hold.") { mut v =>
             slider(mut v, "hold", s.config.hold_ms.to_f64(), ui.kit.SliderSpec { min: 100.0, max: 1000.0, step: 10.0, width: 260.0 }, "${s.config.hold_ms} ms") { x =>
                 .Set { path: "gestures.hold_ms", value: "${(x + 0.5).to_i64()}" }
+            }
+        }
+        setting(mut v, "double", "Double click", "How soon the second click must come. The first waits this long.") { mut v =>
+            slider(mut v, "double", s.config.double_tap_ms.to_f64(), ui.kit.SliderSpec { min: 100.0, max: 600.0, step: 10.0, width: 260.0 }, "${s.config.double_tap_ms} ms") { x =>
+                .Set { path: "gestures.double_tap_ms", value: "${(x + 0.5).to_i64()}" }
             }
         }
         setting(mut v, "swipe", "Swipe length", "How far the mouse moves before it's a swipe.") { mut v =>

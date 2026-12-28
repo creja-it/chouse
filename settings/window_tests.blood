@@ -26,3 +26,20 @@ test "the recorder hears the keys once it has the focus" {
     }
     assert s.picker is .Some(p) && p.draft == "cmd+k"
 }
+
+test "a double click is set from its own cell, and survives giving the button back" {
+    let s = State { config: chouse.parse_config("")? }
+    s.take_in(chouse.DEFAULT_CONFIG.clone())
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let more = ui.key("root").child("page").child("body").child("buttons").child("gestures").child("cross").child("more")
+    w.input_with(mut s, .Activate { id: more.child("double_tap") }, draw) { mut s, move m, move c =>
+        if m is .Pick(target) { s.picker = .Some(Picker { target }) }
+        move c
+    }
+    assert s.change(.Choose("mute"))
+    assert s.change(.Handle { button: 0, on: false }) && s.config.buttons[0] is .None
+    assert s.change(.Handle { button: 0, on: true })
+    assert s.config.buttons[0] is .Some(b) && b.double_tap == chouse.Action.Media(7) && b.hold == chouse.Action.Ring
+}

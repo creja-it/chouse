@@ -77,7 +77,8 @@ pub fn gesture_action(b: chouse.Button, gesture: u64) -> chouse.Action {
         2 => b.right.clone()
         3 => b.up.clone()
         4 => b.down.clone()
-        _ => b.hold.clone()
+        5 => b.hold.clone()
+        _ => b.double_tap.clone()
     }
 }
 
@@ -170,7 +171,7 @@ priv fn State.handle(mut s: State, button: u64, on: bool) -> bool {
     let .Some(b) = s.parked[button].clone() else {
         return s.edit([set_text("buttons.$name.tap", chouse.usual_tap(button))])
     }
-    s.edit([set_text("buttons.$name.${chouse.GESTURES[g]}", chouse.action_text(gesture_action(b, g))) for g in 0..6])
+    s.edit([set_text("buttons.$name.${chouse.GESTURES[g]}", chouse.action_text(gesture_action(b, g))) for g in 0..chouse.GESTURES.len()])
 }
 
 priv const NEW_LABEL: str = "New"
