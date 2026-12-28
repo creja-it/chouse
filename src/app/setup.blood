@@ -1,0 +1,69 @@
+/// How the agent and the window meet while Chouse is being set up: small files in a folder next to the
+/// configuration, where the agent already looks for changes. The folder goes away when setup ends.
+namespace chouse
+
+/// Setup isn't finished: the window shows it.
+pub const PENDING: str = "pending"
+/// The window wants the system to ask for the permission now.
+pub const ASK: str = "ask"
+/// While it's there, gestures are reported and not carried out.
+pub const PRACTICE: str = "practice"
+priv const STATUS: str = "status"
+
+/// The window's program, as `pgrep` knows it.
+priv const WINDOW: str = "chouse-settings"
+
+pub fn setup_dir() -> str needs { std.sys.Fs, std.sys.Env } {
+    let path = config_path()
+    // Follows a symlink into a dotfiles folder: that is the one the agent watches.
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    "${std.path.parent(real) ?? ""}/setup"
+}
+
+pub fn has_note(name: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    std.sys.Fs.exists("${setup_dir()}/$name") ?? false
+}
+
+/// `name` may have folders of its own. False if it can't be written.
+pub fn leave_note(name: str, text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let file = "${setup_dir()}/$name"
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(file) ?? "/")?
+        std.sys.Fs.write_atomic(file, text)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn drop_note(name: str) needs { std.sys.Fs, std.sys.Env } {
+    let path = "${setup_dir()}/$name"
+    try { if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? } } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn end_setup() needs { std.sys.Fs, std.sys.Env } {
+    let dir = setup_dir()
+    try { if std.sys.Fs.exists(dir)? { std.sys.Fs.remove_tree(dir)? } } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn read_status() -> Option<SetupStatus> needs { std.sys.Fs, std.sys.Env } {
+    let text = try { std.sys.Fs.read_text("${setup_dir()}/$STATUS")? } catch { std.sys.IoError { .. } | std.Malformed { .. } => return .None }
+    parse_status(text)
+}
+
+priv fn write_status(s: SetupStatus) needs { std.sys.Fs, std.sys.Env } {
+    if has_note(PENDING) { let _ = leave_note(STATUS, status_text(s)) }
+}
+
+pub fn is_running(program: str) -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/pgrep")
+    cmd.args = ["-x", program.clone()]
+    try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
+}
+
+/// Whether to report a gesture instead of carrying it out. A window that crashed must not leave the
+/// buttons dead, so it has to be there each time.
+priv fn practising() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if !has_note(PRACTICE) { return false }
+    if is_running(WINDOW) { return true }
+    drop_note(PRACTICE)
+    false
+}

@@ -44,7 +44,7 @@ pub fn parse_config(text: str) -> Config fails { ConfigError } {
     }
     let wants_ring = false
     for b in c.buttons {
-        if b is .Some(x) && x.hold == Action.Ring { wants_ring = true }
+        if b is .Some(x) && (x.hold == Action.Ring || x.double_tap == Action.Ring) { wants_ring = true }
     }
     if (wants_ring || c.slots.len() > 0) && (c.slots.len() < 2 || c.slots.len() > 12) {
         fail ConfigError { msg: "ring: needs 2 to 12 [[ring.slot]] entries, found ${c.slots.len()}" }
@@ -104,7 +104,7 @@ priv fn read_button(v: toml.Value, path: str) -> Button fails { ConfigError } {
     let b = Button {}
     for e in table(v, path)? {
         let a = action(e.value, "$path.${e.key}")?
-        if a == Action.Ring && e.key != "hold" { fail ConfigError { msg: "$path.${e.key}: the ring only works on hold" } }
+        if a == Action.Ring && e.key != "hold" && e.key != "double_tap" { fail ConfigError { msg: "$path.${e.key}: the ring only works on hold and double_tap" } }
         match e.key {
             "tap" => b.tap = a
             "left" => b.left = a

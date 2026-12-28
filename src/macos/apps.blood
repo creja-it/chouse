@@ -1,0 +1,67 @@
+/// Finds apps, opens them and draws their icons, asking macOS directly: a helper program in between
+/// would be a wait one can feel.
+namespace chouse
+
+/// Folders with apps in them, for the names macOS doesn't recognise.
+pub fn installed_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let found: Vec<str> = []
+    let home = std.sys.Env.var("HOME") ?? ""
+    for dir in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "$home/Applications"] {
+        let entries = std.sys.Fs.list(dir) ?? []
+        for e in entries {
+            if e.name.ends_with(".app") && !e.name.starts_with(".") { found.push("$dir/${e.name}") }
+        }
+    }
+    found
+}
+
+/// The path of the app `name` stands for: a name, a bundle id or a path.
+pub fn find_app(name: str) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
+    if name.contains("/") { return if std.sys.Fs.exists(name) ?? false { .Some(name.clone()) } else { .None } }
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let ws = Ui.shared_workspace(Ui.workspace())
+    let known: Option<Obj> = if is_bundle_id(name) {
+        if with_string(name, { s => Ui.app_by_id(ws, s) }) is .Some(url) { Ui.url_path(url) } else { .None }
+    } else { with_string(name) { s => Ui.app_by_name(ws, s) } }
+    if known is .Some(path) { return .Some(text_of(path)) }
+    match_app(name, installed_apps())
+}
+
+priv const PATH_MAX: u64 = 4096
+
+priv fn text_of(s: Obj) -> str needs { std.Unsafe, Cf } {
+    let buffer = Cf.calloc(PATH_MAX, 1)
+    defer Cf.free(buffer)
+    if Cf.copy_text(s, buffer, PATH_MAX.to_i64(), UTF8) == 0 { return "" }
+    let bytes: Vec<u8> = []
+    for i in 0..PATH_MAX {
+        let b = std.ffi.MutPtr.from_raw<u8>(buffer + i).read()
+        if b == 0 { break }
+        bytes.push(b)
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+/// Opens an app, or brings it forward. Doesn't wait for it: scrolling goes through this process.
+pub fn open_app(name: str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.Unsafe, Cf, Ui } {
+    let .Some(path) = find_app(name) else {
+        std.sys.Stdio.eprintln("chouse: no app is called \"$name\"")
+        return
+    }
+    let pool = Ui.pool_push()
+    defer Ui.pool_pop(pool)
+    let url = with_string(path) { s => Ui.file_url(Ui.url(), s) }
+    Ui.open_app(Ui.shared_workspace(Ui.workspace()), url, Ui.open_options(Ui.open_config()), .None)
+}
+
+/// What an app is called, also when it's given as a bundle id or a path.
+pub fn app_called(name: str) -> str needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
+    if is_bundle_id(name) || name.contains("/") { app_title(find_app(name) ?? name.clone()) } else { name.clone() }
+}
+
+/// The icon Finder shows. Needs a pool.
+pub fn app_image(name: str) -> Option<Obj> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
+    let .Some(path) = find_app(name) else { return .None }
+    .Some(with_string(path) { s => Ui.icon_of(Ui.shared_workspace(Ui.workspace()), s) })
+}

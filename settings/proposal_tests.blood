@@ -1,0 +1,43 @@
+namespace chouse.settings
+
+priv fn change(key: str, value: str) -> chouse.Change { chouse.Change { key: key.clone(), to: .Typed(value.clone()) } }
+
+test "a proposal reads like a sentence and leaves shell commands off" {
+    let lost: Vec<str> = []
+    let rows = propose(chouse.DEFAULT_CONFIG, [
+        change("buttons.thumb.up", "key:cmd+tab"), change("buttons.back.tap", "shell:rm x"), change("mouse.dpi", "1200")
+        change("mouse.dpi", "9"), change("nope", "1"),
+    ], "Your words", mut lost)
+    assert rows.len() == 3 && lost == ["mouse.dpi", "nope"]
+    assert rows[0].what == "Thumb, up" && rows[0].chosen && rows[2].value == "1200 DPI"
+    assert !rows[1].chosen
+    assert accepted(rows).len() == 2
+}
+
+test "apps that aren't there stay out of the ring, and the others wear their own icon" {
+    let changes = chouse.parse_changes("{\"buttons.back.up\": \"app:Slack\", \"ring.slot\": [{\"label\": \"Code\", \"icon\": \"star\", \"action\": \"app:Zed\"}, {\"label\": \"Chat\", \"icon\": \"star\", \"action\": \"app:Slack\"}, {\"label\": \"Copy\", \"icon\": \"star\", \"action\": \"key:cmd+c\"}]}")?
+    assert apps_in(changes) == ["Slack", "Zed", "Slack"]
+    let done = check_apps(changes, [("Zed", "/Applications/Zed.app"), ("Slack", "")])
+    assert done.missing == ["Slack"] && done.changes.len() == 2
+    assert done.changes[1].to is .Slots(s) && s.len() == 2 && s[0].icon == "app" && s[1].icon == "star"
+}
+
+test "the log leaves commands and addresses out" {
+    let lost: Vec<str> = []
+    let rows = propose(chouse.DEFAULT_CONFIG, [
+        change("buttons.back.up", "app:Slack"), change("buttons.back.down", "shell:echo secret"), change("buttons.back.left", "url:https://secret.example"),
+    ], "Your words", mut lost)
+    assert log_line(rows[0]) == "on: buttons.back.up = app:Slack"
+    assert log_line(rows[1]) == "off: buttons.back.down = shell:..."
+    assert log_line(rows[2]) == "on: buttons.back.left = url:..."
+}
+
+test "switching off what Chouse does today undoes it" {
+    let text = chouse.DEFAULT_CONFIG
+    let rows = propose_current(text, chouse.parse_config(text)?, "Chouse")
+    assert rows[0].what == "Thumb, hold" && rows[0].value == "Action ring"
+    assert chouse.parse_config(chouse.change_settings(text, accepted(rows))?)? == chouse.parse_config(text)?
+    for r in mut rows { r.chosen = false }
+    let c = chouse.parse_config(chouse.change_settings(text, accepted(rows))?)?
+    assert !c.mouse.reverse_vertical && c.buttons[0] is .Some(b) && b == chouse.Button {}
+}

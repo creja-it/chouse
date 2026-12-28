@@ -28,6 +28,8 @@ pub struct GestureOptions {
     pub hold_ms: u64 = 250
     /// Whether a double tap is mapped; otherwise a tap needn't wait for a second one.
     pub double: bool = false
+    /// A double tap opens the ring, on its second press.
+    pub double_ring: bool = false
     /// From the first release to the second press.
     pub double_ms: u64 = 250
     /// Sensor counts of travel that make a swipe.
@@ -70,6 +72,7 @@ pub fn Gesture.settle(mut g: Gesture, same_button: bool, now: u64) -> Option<Out
 pub fn Gesture.down(mut g: Gesture, opts: GestureOptions, now: u64) -> Option<Out> {
     if g.phase == Phase.Tapped {
         if now < g.due {
+            if g.opts.double_ring { return .Some(g.open_ring()) }
             g.phase = .Spent
             return .Some(.DoubleTap)
         }
@@ -97,14 +100,17 @@ pub fn Gesture.tick(mut g: Gesture, now: u64) -> Option<Out> {
         g.phase = .Idle
         return .Some(.Tap)
     }
-    g.x = 0.0
-    g.y = 0.0
-    if g.opts.hold == Hold.Ring {
-        g.phase = .Ring
-        return .Some(.RingOpen)
-    }
+    if g.opts.hold == Hold.Ring { return .Some(g.open_ring()) }
     g.phase = .Spent
     .Some(.LongPress)
+}
+
+priv fn Gesture.open_ring(mut g: Gesture) -> Out {
+    g.x = 0.0
+    g.y = 0.0
+    g.selected = .None
+    g.phase = .Ring
+    .RingOpen
 }
 
 pub fn Gesture.move_by(mut g: Gesture, dx: i64, dy: i64) -> Option<Out> {

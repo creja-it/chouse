@@ -1,0 +1,215 @@
+/// The first run, as steps: what each one knows and which comes next. Pure; `tour_run` does the work.
+namespace chouse.settings
+
+@derive(Copy, Eq, Show)
+pub enum Step { Open, Permission, Pause, Meet, Tell, Think, Review, Ink, Try, Goodbye, Done }
+
+priv const STEPS: [Step; 11] = [
+    Step.Open, Step.Permission, Step.Pause, Step.Meet, Step.Tell, Step.Think, Step.Review, Step.Ink, Step.Try, Step.Goodbye, Step.Done,
+]
+
+/// Another program that acts on the mouse.
+pub struct OldApp {
+    pub name: str
+    /// As `pgrep` knows it.
+    pub process: str
+    /// `/Applications/Mouser.app`, or empty when it wasn't found.
+    pub app: str = ""
+    /// Everything of its own that would go with it.
+    pub files: Vec<str> = []
+    pub running: bool = false
+    /// What could be read of its setup.
+    pub setup: Option<Imported> = .None
+    /// Its files belong to the system: only the Finder can ask for the password.
+    pub guarded: bool = false
+    pub from_homebrew: str = ""
+}
+
+/// Where the rows under review come from.
+@derive(Copy, Eq)
+pub enum Source { Chouse, Old, Ai, Pasted }
+
+@derive(Copy, Eq)
+pub enum Fate { Undecided, Closed, Trashed, Reopened }
+
+pub const FIELDS: u64 = 3
+
+pub struct Tour {
+    pub step: Step = Step.Open
+    /// Changes with every step, so that a timer set for an earlier one is ignored.
+    pub turn: u64 = 0
+    /// Timer beats since the step began.
+    pub beats: u64 = 0
+    /// How far the opening got: the drop waits, falls, and then floods the window.
+    pub curtain: u64 = 0
+    pub status: chouse.SetupStatus = chouse.SetupStatus {}
+    /// `status.seen` when the step began.
+    pub since: u64 = 0
+    pub old: Option<OldApp> = .None
+    /// This setup closed the old program, and opens it again if it's left halfway.
+    pub paused: bool = false
+    pub fate: Fate = Fate.Undecided
+    /// What the first ring chose, or a hint after a press that was too short.
+    pub rung: str = ""
+    pub too_short: bool = false
+    pub swiped: bool = false
+    pub ringed: bool = false
+    pub scrolled: bool = false
+    pub agents: Vec<AiAgent> = []
+    pub agent: u64 = 0
+    pub said: Vec<str> = ["", "", ""]
+    pub bring: bool = true
+    pub question: str = ""
+    pub options: Vec<str> = []
+    pub reply: str = ""
+    /// Why the AI couldn't answer.
+    pub problem: str = ""
+    pub why: str = ""
+    pub source: Source = Source.Chouse
+    pub rows: Vec<Row> = []
+    pub lost: Vec<str> = []
+    pub skill: bool = true
+    /// A short answer to a click: "Copied".
+    pub notice: str = ""
+}
+
+pub enum TourMsg {
+    Start
+    Beat(u64)
+    Next
+    AllowMe
+    ClosePrevious
+    Say { field: u64, text: str }
+    Bring(bool)
+    UseAgent(u64)
+    Ask
+    Reply(str)
+    Stop
+    CopyRequest
+    PasteAnswer
+    UseOld
+    UseChouse
+    Switch(u64)
+    Accept
+    Rethink
+    Colours(u64)
+    Scrolled
+    Trash
+    Keep
+    Skill(bool)
+    Skip
+    Finish { settings: bool }
+}
+
+/// The step after the current one; `ring` is whether the thumb button opens the ring.
+pub fn Tour.following(t: Tour, ring: bool) -> Step {
+    let at: u64 = 0
+    for i in 0..STEPS.len() { if STEPS[i] == t.step { at = i } }
+    // Thinking and reviewing only follow from a choice.
+    for i in at + 1..STEPS.len() { if t.has(STEPS[i], ring) && !(STEPS[i] is .Think) { return STEPS[i] } }
+    .Done
+}
+
+priv fn Tour.has(t: Tour, step: Step, ring: bool) -> bool {
+    match step {
+        .Permission => !t.status.allowed
+        .Pause => if t.old is .Some(o) { o.running } else { false }
+        .Meet => ring
+        .Goodbye => if t.old is .Some(o) { !o.app.is_empty() } else { false }
+        _ => true
+    }
+}
+
+/// From 0 to 1.
+pub fn Tour.progress(t: Tour) -> f32 {
+    for i in 0..STEPS.len() { if STEPS[i] == t.step { return i.to_f32() / (STEPS.len() - 1).to_f32() } }
+    0.0
+}
+
+pub fn Tour.go(mut t: Tour, step: Step) {
+    t.step = step
+    t.turn += 1
+    t.beats = 0
+    t.since = t.status.seen
+    t.notice = ""
+    t.too_short = false
+    if step is .Meet { t.rung = "" }
+}
+
+/// Whether the step looks at the world while it's on screen.
+pub fn Tour.watches(t: Tour) -> bool { t.step is .Open | .Permission | .Pause | .Meet | .Think | .Try }
+
+/// Gestures are only reported on these.
+pub fn Tour.practises(t: Tour) -> bool { t.step is .Meet | .Try }
+
+/// Takes in what the agent says it saw.
+pub fn Tour.saw(mut t: Tour, status: chouse.SetupStatus, slots: Vec<chouse.Slot>) {
+    // An agent that started again counts from zero.
+    if status.seen < t.since { t.since = 0 }
+    t.status = status.clone()
+    if status.seen == t.since { return }
+    t.since = status.seen
+    let slot = chouse.practised_slot(status.gesture)
+    if t.step is .Meet {
+        t.too_short = slot is .None
+        if slot is .Some(i) && i < slots.len() { t.rung = slots[i].label.clone() }
+    } else if slot is .Some(_) { t.ringed = true }
+    else if status.gesture is "left" | "right" | "up" | "down" { t.swiped = true }
+}
+
+pub fn Tour.old_name(t: Tour) -> str { if t.old is .Some(o) { o.name.clone() } else { "" } }
+
+/// The old setup, when there is one with something in it.
+pub fn Tour.old_changes(t: Tour) -> Vec<chouse.Change> {
+    if t.old is .Some(o) && o.setup is .Some(i) { i.changes.clone() } else { [] }
+}
+
+pub fn Tour.said_something(t: Tour) -> bool {
+    for x in t.said { if !x.trim().is_empty() { return true } }
+    false
+}
+
+pub fn Tour.request(t: Tour, config: str) -> Request {
+    let bring = t.bring && !t.old_changes().is_empty()
+    Request {
+        apps: t.said[0].clone(), habits: t.said[1].clone(), more: t.said[2].clone(), config: config.clone()
+        old_name: if bring { t.old_name() } else { "" }, old: if bring { t.old_changes() } else { [] }
+        question: t.question.clone(), reply: t.reply.clone()
+        rejected: if t.source is .Ai && !t.rows.is_empty() { changes_json(accepted(t.rows)) } else { "" }
+    }
+}
+
+/// Lays an answer out as rows. False when there was nothing usable in it.
+pub fn Tour.review(mut t: Tour, text: str, config: chouse.Config, changes: Vec<chouse.Change>, source: Source, found: Vec<(str, str)> = []) -> bool {
+    let lost: Vec<str> = []
+    let old = t.old_changes()
+    let rows: Vec<Row> = []
+    match source {
+        .Chouse => rows = propose_current(text, config, "Chouse")
+        .Old => {
+            rows = propose(text, changes, "From ${t.old_name()}", mut lost)
+            if t.old is .Some(o) && o.setup is .Some(i) { for x in i.lost { lost.push(x.clone()) } }
+        }
+        .Ai | .Pasted => { let checked = check_apps(changes, found); for name in checked.missing { lost.push("$name in the ring, which isn't installed") }; for c in checked.changes {
+            // What it passed on from the old setup keeps that name.
+            let from = if t.bring && has_change(old, c) { "From ${t.old_name()}" } else if t.said_something() { "Your words" } else { "New" }
+            let .Some(r) = describe(text, c, from) else { lost.push(c.key.clone()); continue }
+            if c.to is .Typed(v) && chouse.parse_action(v) is .Some(a) && a is .App(name) {
+                if is_missing(name, found) { r.chosen = false; r.from = "Not installed" }
+                for (known, path) in found { if known == name { r.app = path.clone() } }
+            }
+            rows.push(r)
+        } }
+    }
+    if rows.is_empty() { return false }
+    t.rows = move rows
+    t.lost = move lost
+    t.source = source
+    true
+}
+
+priv fn has_change(all: Vec<chouse.Change>, c: chouse.Change) -> bool {
+    let .Typed(value) = c.to else { return false }
+    for x in all { if x.key == c.key && x.to is .Typed(v) && v == value { return true } }
+    false
+}

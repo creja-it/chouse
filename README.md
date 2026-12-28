@@ -15,7 +15,7 @@ process, written entirely in [Blood](https://github.com/anomalyco/blood).
 
 - **Buttons and gestures.** Tap, double tap, swipe in four directions or hold: the thumb button, the one behind
   the wheel, middle, back and forward.
-- **Action ring.** Hold a button and a ring of shortcuts opens around the pointer. Move towards one
+- **Action ring.** Hold a button, or press it twice, and a ring of shortcuts opens around the pointer. Move towards one
   and let go; let go in the middle to cancel.
 - **Separate scrolling.** Direction and speed for the mouse and for the trackpad, with per-app
   values.
@@ -36,9 +36,19 @@ You need macOS 15+ on Apple Silicon.
 brew install --cask creja-it/tap/chouse
 ```
 
-Open Chouse once, and it starts at every login. Then allow it in System Settings > Privacy &
-Security > Accessibility. Quit Logi Options+, LinearMouse, Mouser and the like first: two programs
-would fight over the same mouse.
+Open Chouse once, and it starts at every login. The first time, a window takes you through it, in
+about two minutes:
+
+- the Accessibility permission, and a first try of the action ring on your own mouse;
+- your setup, from a few words about how you work: your own Claude Code or Codex turns them into a
+  proposal, or any AI chat by copy and paste. You accept or refuse each row before anything changes;
+- coming from Mouser or LinearMouse, the settings Chouse understands. An app that shares the mouse is
+  closed while you try, because two would fight over it, and can go to the Trash at the end. Logi
+  Options+ settings can't be read, and it's yours to remove.
+
+You can skip it, and find it again in the settings, under Mouse. What you write goes only to the AI you
+pick, which runs as its own program with your account: Chouse itself still has no network access.
+Each step is noted in `~/Library/Logs/chouse.log`, without what you wrote.
 
 You can also download the app from the [releases](https://github.com/creja-it/chouse/releases) and
 move it to Applications.
@@ -93,7 +103,7 @@ up = "key:cmd+t"
 
 [[ring.slot]]            # 2 to 12, clockwise from the top
 label = "Notes"
-icon = "note.text"       # any SF Symbol
+icon = "app"             # the app in ink, "app.native" for the Finder's picture, or any SF Symbol
 action = "app:Notes"
 ```
 
@@ -114,7 +124,7 @@ icons = "#111827"
 | `middle_click` `back` `forward` | mouse buttons |
 | `screenshot` | select an area, copy it |
 | `key:cmd+shift+4` `app:Safari` `url:https://…` `shell:…` | anything else |
-| `none`, `ring` (only for `hold`) | |
+| `none`, `ring` (only for `hold` and `double_tap`) | |
 
 ### From the terminal
 
@@ -168,4 +178,4 @@ Reports from other mice and receivers are the most useful thing you can send.
 ## License
 
 Made by [Lucio Cocorullo](https://github.com/luciococorullo) at [Creja](https://creja.it).
-[MIT licensed](LICENSE). Not affiliated with Logitech.
+[MIT licensed](LICENSE). Not affiliated with Logitech. The icons come from Blood Icons, Lucide and Simple Icons: see [THIRD_PARTY.md](THIRD_PARTY.md).

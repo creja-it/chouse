@@ -82,14 +82,14 @@ pub fn Config.gesture(c: Config, button: u64) -> GestureOptions {
     let hold: Hold = if b.hold == Action.Ring { .Ring } else if b.hold == Action.Nothing { .Nothing } else { .Action }
     let off = Action.Nothing
     let swipes = b.left != off || b.right != off || b.up != off || b.down != off
-    GestureOptions { hold, swipes, double: b.double_tap != off, ..none }
+    GestureOptions { hold, swipes, double: b.double_tap != off, double_ring: b.double_tap == Action.Ring, ..none }
 }
 
 pub fn Config.device(c: Config) -> DeviceSetup {
     let flags: [u8; 5] = [0, 0, 0, 0, 0]
     for i in 0..BUTTON_COUNT {
         let g = c.gesture(i)
-        flags[i] = if c.buttons[i] is .None { KEEP_NATIVE } else if g.swipes || g.hold == Hold.Ring { DIVERT_WITH_MOVES } else { DIVERT }
+        flags[i] = if c.buttons[i] is .None { KEEP_NATIVE } else if g.swipes || g.double_ring || g.hold == Hold.Ring { DIVERT_WITH_MOVES } else { DIVERT }
     }
     DeviceSetup { button_flags: flags, dpi: c.dpi, smart_shift: c.smart_shift }
 }

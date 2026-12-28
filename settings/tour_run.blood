@@ -1,0 +1,414 @@
+/// The part of the first run that touches the Mac: it listens to the agent, asks the AI and writes the
+/// configuration. What each step means is in `tour`.
+namespace chouse.settings
+
+priv const BEAT_MS: i64 = 300
+/// A minute and a half.
+priv const PATIENCE: u64 = 300
+
+priv const PRIVACY: str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+
+pub fn new_tour() -> Tour needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let t = Tour { status: chouse.read_status() ?? chouse.SetupStatus {}, old: find_old(), agents: find_agents() }
+    let found: Vec<str> = []
+    for a in t.agents { found.push(agent_program(a.kind)) }
+    if t.old is .Some(o) { found.push("${o.name}${if o.running { " (running)" } else { "" }} with ${t.old_changes().len()} settings") }
+    log("started, permission ${t.status.allowed}, mouse ${t.status.mouse}, found: ${std.text.join(found, ", ")}")
+    t
+}
+
+/// A line in the agent's log. People attach it to public reports: what they wrote and the AI's questions
+/// stay out of it.
+priv fn log(line: str) needs { std.sys.Process } {
+    let script = "d=\"$$HOME/Library/Logs\"; mkdir -p \"$$d\"; echo \"chouse setup: $$(date '+%F %T') $$1\" >>\"$$d/chouse.log\""
+    let _ = attempt("/bin/sh", ["-c", script, "sh", line.clone()])
+}
+
+priv fn Tour.waited(t: Tour) -> str { "${t.beats * 3 / 10} s" }
+
+priv fn beat(t: Tour, mut cmds: ui.Cmds<Msg>) { cmds.after(std.time.millis(BEAT_MS), .Tour(.Beat(t.turn))) }
+
+pub fn tour_update(mut s: State, path: str, msg: TourMsg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if msg is .Start {
+        if !chouse.leave_note(chouse.PENDING, "") { s.notice = "Can't write next to $path"; return }
+        let t = new_tour()
+        beat(t, mut cmds)
+        s.tour = .Some(t)
+        return
+    }
+    // Out of the state while it works, so that both can change.
+    let .Some(t) = std.mem.replace(mut s.tour, .None) else { return }
+    if msg is .Finish { settings } {
+        if t.skill && !t.agents.is_empty() { let _ = attempt("${home_bundle()}/MacOS/chouse", ["skill", "install"]) }
+        chouse.end_setup()
+        log("finished, skill for AI agents: ${t.skill && !t.agents.is_empty()}")
+        s.slot = .None
+        if !settings { cmds.quit() }
+        return
+    }
+    t.act(mut s, path, msg, mut cmds)
+    s.tour = .Some(t)
+}
+
+/// The window is closing: nothing must stay as setup needed it.
+pub fn leave_tour(s: State) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let .Some(t) = s.tour else { return }
+    stop_ai()
+    chouse.drop_note(chouse.PRACTICE)
+    log("window closed on ${"${t.step}".replace("Step.", "")}")
+    if t.step is .Done { chouse.end_setup(); return }
+    if t.paused && t.old is .Some(o) && t.fate is .Undecided { reopen(o) }
+}
+
+priv fn Tour.act(mut t: Tour, mut s: State, path: str, msg: TourMsg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    match msg {
+        .Start | .Finish { .. } => {}
+        .Beat(turn) => {
+            if turn != t.turn { return }
+            t.beats += 1
+            t.watch(mut s, path, mut cmds)
+            if t.turn == turn && t.watches() && !(t.step is .Open && t.curtain > 1) { beat(t, mut cmds) }
+        }
+        .Next => t.enter(mut s, t.following(opens_ring(s)), mut cmds)
+        .AllowMe => {
+            let _ = chouse.leave_note(chouse.ASK, "")
+            let _ = attempt("/usr/bin/open", [PRIVACY])
+            t.notice = "Turn on Chouse in the list, under Accessibility."
+        }
+        .ClosePrevious => if t.old is .Some(o) {
+            close(o, false)
+            t.paused = true
+            t.beats = 0
+            t.notice = "Closing it…"
+        }
+        .Say { field, text } => { t.said[field] = text.clone(); t.notice = "" }
+        .Bring(on) => t.bring = on
+        .UseAgent(i) => t.agent = i
+        .Ask => {
+            if !t.said_something() && !(t.bring && !t.old_changes().is_empty()) { t.notice = "Say a few words about how you work first."; return }
+            t.question = ""
+            t.reply = ""
+            t.ask(mut s, path, mut cmds)
+        }
+        .Reply(text) => { t.reply = text.clone(); t.ask(mut s, path, mut cmds) }
+        .Stop => { stop_ai(); t.problem = ""; t.enter(mut s, .Tell, mut cmds) }
+        .CopyRequest => {
+            s.read(path)
+            t.question = ""
+            let text = "$INSTRUCTIONS\n\n${request_text(t.request(s.text))}\nAnswer with nothing but one JSON object like {\"question\": \"\", \"options\": [], \"settings\": \"{...}\", \"why\": \"...\"}.\n"
+            let file = "request-to-copy.txt"
+            let copied = chouse.leave_note(file, text) && attempt("/bin/sh", ["-c", "LC_CTYPE=UTF-8 /usr/bin/pbcopy <\"$$1\"", "sh", "${chouse.setup_dir()}/$file"]) is .Some(_)
+            t.notice = if copied { "Copied." } else { "Couldn't copy it." }
+        }
+        .PasteAnswer => {
+            s.read(path)
+            t.problem = ""
+            t.take_answer(mut s, attempt("/bin/sh", ["-c", "LC_CTYPE=UTF-8 /usr/bin/pbpaste"]) ?? "", .Pasted, mut cmds)
+        }
+        .UseOld => {
+            s.read(path)
+            t.why = ""
+            if t.review(s.text, s.config, t.old_changes(), .Old) { t.enter(mut s, .Review, mut cmds) } else { t.notice = "Nothing in it fits Chouse." }
+        }
+        .UseChouse => {
+            s.read(path)
+            t.why = ""
+            t.enter(mut s, if t.review(s.text, s.config, [], .Chouse) { .Review } else { .Ink }, mut cmds)
+        }
+        .Switch(i) => if i < t.rows.len() { t.rows[i].chosen = !t.rows[i].chosen }
+        .Accept => {
+            // Someone may have edited the file since.
+            s.read(path)
+            if s.broken is .Some(why) { t.notice = why.clone(); return }
+            if s.text != chouse.DEFAULT_CONFIG { let _ = chouse.leave_note("../backup/config.toml", s.text) }
+            try {
+                let next = chouse.change_settings(s.text, accepted(t.rows))?
+                if next != s.text { s.take_in(next); s.write(path); s.look_up(s.app_names()) }
+            } catch { chouse.ConfigError { msg } => { log("not saved: the settings don't fit together"); t.notice = msg; return } }
+            if !s.notice.is_empty() { log("not saved: ${s.notice}"); t.notice = s.notice.clone(); return }
+            for row in t.rows { log("accepted, ${log_line(row)}") }
+            t.enter(mut s, .Ink, mut cmds)
+        }
+        .Rethink => t.enter(mut s, .Tell, mut cmds)
+        .Colours(i) => {
+            s.read(path)
+            if s.broken is .None && s.change(.Colors(i)) { s.write(path) }
+        }
+        .Scrolled => t.scrolled = true
+        .Trash => if t.old is .Some(o) {
+            if o.guarded {
+                let _ = attempt("/usr/bin/open", ["-R", o.app.clone()])
+                t.notice = "It's selected in the Finder. When you're done, go on from here."
+            } else if throw_away(o) {
+                log("${o.name} is in the Trash")
+                t.fate = .Trashed
+                t.enter(mut s, .Done, mut cmds)
+            } else {
+                let _ = attempt("/usr/bin/open", ["-R", o.app.clone()])
+                log("${o.name} couldn't go to the Trash")
+                t.notice = "macOS didn't let Chouse move it. It's selected in the Finder: drag it to the Trash yourself."
+            }
+        }
+        .Keep => if t.old is .Some(o) {
+            close(o, true)
+            t.fate = .Closed
+            t.enter(mut s, .Done, mut cmds)
+        }
+        .Skill(on) => t.skill = on
+        .Skip => {
+            stop_ai()
+            // Nobody asked for more files than they had.
+            t.skill = false
+            if t.old is .Some(o) && t.paused { reopen(o); t.paused = false; t.fate = .Reopened }
+            t.enter(mut s, .Done, mut cmds)
+        }
+    }
+}
+
+priv fn Tour.enter(mut t: Tour, mut s: State, step: Step, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    t.go(step)
+    log("step ${"$step".replace("Step.", "")}")
+    if t.practises() { let _ = chouse.leave_note(chouse.PRACTICE, "") } else { chouse.drop_note(chouse.PRACTICE) }
+    // One icon chosen, to show the ink at work.
+    s.slot = if step is .Ink && s.config.slots.len() > 1 { .Some(1) } else { .None }
+    if step is .Done && t.paused && t.fate is .Undecided { t.fate = .Closed }
+    if t.watches() { beat(t, mut cmds) }
+}
+
+/// Looks at whatever the step is waiting for.
+priv fn Tour.watch(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if t.step is .Open {
+        t.curtain = if t.beats > 3 { 2 } else { 1 }
+        return
+    }
+    if t.step is .Think { t.watch_ai(mut s, path, mut cmds); return }
+    if chouse.read_status() is .Some(now) {
+        if now.allowed != t.status.allowed || now.mouse != t.status.mouse { log("permission ${now.allowed}, mouse ${now.mouse}") }
+        if now.seen != t.status.seen && !now.gesture.is_empty() { log("gesture: ${now.gesture}") }
+        t.saw(now, s.config.slots)
+    }
+    if t.step is .Permission && t.status.allowed { t.enter(mut s, t.following(opens_ring(s)), mut cmds); return }
+    if t.step is .Pause && t.old is .Some(o) {
+        if !chouse.is_running(o.process) {
+            t.old = .Some(OldApp { running: false, ..o.clone() })
+            t.enter(mut s, t.following(opens_ring(s)), mut cmds)
+        } else if t.paused && t.beats > 10 { t.notice = "${o.name} is still open. Quit it from its own menu; this page goes on by itself." }
+    }
+}
+
+priv fn opens_ring(s: State) -> bool { if s.config.buttons[0] is .Some(b) { b.hold is .Ring } else { false } }
+
+// The AI
+
+/// Runs in an empty folder, with nothing to call and nothing of the user's to read. `$2` is the program.
+priv const ASK_SCRIPT: str = """
+    cd "$$1/empty" || exit 1
+    PATH="$$(dirname "$$3"):$$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    export PATH
+    case $$2 in
+      claude)
+        "$$3" -p --tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands --no-session-persistence \\
+          --system-prompt "$$4" --output-format json --json-schema "$$(cat ../schema.json)" <../request.txt >../answer.tmp 2>../error.txt ;;
+      codex)
+        { echo "$$4"; echo; cat ../request.txt; } | "$$3" exec --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules \\
+          -s read-only --color never --output-schema ../schema.json -o ../answer.tmp - >/dev/null 2>../error.txt ;;
+    esac
+    [ -f ../answer.tmp ] || : >../answer.tmp
+    mv ../answer.tmp ../answer.txt
+
+    """
+
+priv fn ai_dir() -> str needs { std.sys.Fs, std.sys.Env } { "${chouse.setup_dir()}/ai" }
+
+priv fn Tour.ask(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    stop_ai()
+    s.read(path)
+    t.problem = ""
+    let agent = t.agents[t.agent]
+    log("asking ${agent_program(agent.kind)}${if t.reply.is_empty() { "" } else { ", after its question" }}")
+    let ready = chouse.leave_note("ai/request.txt", request_text(t.request(s.text))) && chouse.leave_note("ai/schema.json", ANSWER_SCHEMA)
+        && chouse.leave_note("ai/ask.sh", ASK_SCRIPT) && chouse.leave_note("ai/empty/.keep", "")
+    t.enter(mut s, .Think, mut cmds)
+    if !ready { t.problem = "Chouse can't write in its own folder."; return }
+    let dir = ai_dir()
+    // The shell returns at once and leaves the number to stop it by.
+    let start = "/bin/sh \"$$1/ask.sh\" \"$$@\" >/dev/null 2>&1 & echo $$! >\"$$1/pid\""
+    let _ = attempt("/bin/sh", ["-c", start, "sh", dir, agent_program(agent.kind), agent.path.clone(), INSTRUCTIONS])
+}
+
+/// Stops a request that is still out, and forgets the last one.
+priv fn stop_ai() needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let dir = ai_dir()
+    if !(std.sys.Fs.exists(dir) ?? false) { return }
+    let _ = attempt("/bin/sh", ["-c", "p=$$(cat \"$$1/pid\") && ps -o command= -p \"$$p\" | grep -q ask.sh && { pkill -P \"$$p\"; kill \"$$p\"; }", "sh", dir.clone()])
+    try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
+}
+
+priv fn read_file(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+}
+
+priv fn Tour.watch_ai(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    // Waiting for a click, not for the AI.
+    if !t.problem.is_empty() || (!t.question.is_empty() && t.reply.is_empty()) { return }
+    let dir = ai_dir()
+    if std.sys.Fs.exists("$dir/answer.txt") ?? false {
+        let text = read_file("$dir/answer.txt")
+        let said = last_line(read_file("$dir/error.txt"))
+        s.read(path)
+        t.take_answer(mut s, text, .Ai, mut cmds)
+        if text.trim().is_empty() && !said.is_empty() { t.problem = said }
+        if !t.problem.is_empty() { log(if t.problem.starts_with("It asked") { "it asked again instead of answering" } else { "no usable answer: ${t.problem}" }) }
+        stop_ai()
+    } else if t.beats > PATIENCE {
+        log("no answer after ${t.waited()}")
+        stop_ai()
+        t.problem = "It took too long."
+    }
+}
+
+priv fn last_line(text: str) -> str {
+    let last = ""
+    for line in text.lines() { if !line.trim().is_empty() { last = line.trim().clone() } }
+    last
+}
+
+priv fn Tour.take_answer(mut t: Tour, mut s: State, text: str, source: Source, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let wrong = match read_answer(text) {
+        .Question { text: question, options } => {
+            if source is .Ai && t.reply.is_empty() {
+                t.question = question.clone()
+                t.options = options.clone()
+                log("a question after ${t.waited()}")
+                return
+            }
+            "It asked: $question Answer it there, then copy the next answer."
+        }
+        .Settings { changes, why } => {
+            s.look_up(apps_in(changes))
+            if t.review(s.text, s.config, changes, source, s.found) {
+                t.why = why.clone()
+                log("a proposal after ${t.waited()}, ${t.rows.len()} rows${if t.lost.is_empty() { "" } else { ", not understood: ${std.text.join(t.lost, ", ")}" }}")
+                t.enter(mut s, .Review, mut cmds)
+                return
+            }
+            "None of its settings exist in Chouse."
+        }
+        .Unusable(why) => why.clone()
+    }
+    if source is .Ai { t.problem = wrong } else { t.notice = wrong }
+}
+
+priv fn find_agents() -> Vec<AiAgent> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    // An app opened from the Finder gets a short PATH.
+    let dirs: Vec<str> = ["$home/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "$home/.claude/local", "$home/.bun/bin", "$home/.volta/bin", "$home/.npm-global/bin"]
+    for d in (std.sys.Env.var("PATH") ?? "").split(":") { if d.starts_with("/") { dirs.push(d.clone()) } }
+    let found: Vec<AiAgent> = []
+    for kind in [AgentKind.Claude, AgentKind.Codex] {
+        for d in dirs {
+            let path = "$d/${agent_program(kind)}"
+            if std.sys.Fs.exists(path) ?? false { found.push(AiAgent { kind, path }); break }
+        }
+    }
+    found
+}
+
+// The program Chouse takes over from
+
+priv struct Known { name: str, process: str, bundle: str, setup: str, data: str, cask: str }
+
+priv const KNOWN: [Known; 5] = [
+    Known { name: "Logi Options+", process: "logioptionsplus_agent", bundle: "logioptionsplus", setup: "", data: "Library/Application Support/LogiOptionsPlus", cask: "logi-options+" },
+    Known { name: "Mouser", process: "Mouser", bundle: "Mouser", setup: "Library/Application Support/Mouser/config.json", data: "Library/Application Support/Mouser", cask: "mouser" },
+    Known { name: "LinearMouse", process: "LinearMouse", bundle: "LinearMouse", setup: "Library/Application Support/linearmouse/linearmouse.json", data: "Library/Application Support/linearmouse", cask: "linearmouse" },
+    Known { name: "BetterMouse", process: "BetterMouse", bundle: "BetterMouse", setup: "", data: "", cask: "bettermouse" },
+    Known { name: "Mos", process: "Mos", bundle: "Mos", setup: "", data: "", cask: "mos" },
+]
+
+/// The one at work, or else one that left a setup Chouse can read.
+priv fn find_old() -> Option<OldApp> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    let idle: Option<OldApp> = .None
+    for i in 0..KNOWN.len() {
+        let known = KNOWN[i]
+        let running = chouse.is_running(known.process)
+        let app = ""
+        for dir in ["/Applications", "$home/Applications"] {
+            if app.is_empty() && (std.sys.Fs.exists("$dir/${known.bundle}.app") ?? false) { app = "$dir/${known.bundle}.app" }
+        }
+        let setup: Option<Imported> = .None
+        if !known.setup.is_empty() {
+            let text = read_file("$home/${known.setup}")
+            if text.is_empty() && i == 2 { text = read_file("$home/.config/linearmouse/linearmouse.json") }
+            setup = if i == 1 { import_mouser(text) } else { import_linearmouse(text) }
+        }
+        let files: Vec<str> = []
+        if !app.is_empty() { files.push(app.clone()) }
+        if !known.data.is_empty() && (std.sys.Fs.exists("$home/${known.data}") ?? false) { files.push("$home/${known.data}") }
+        let brewed = std.sys.Fs.exists("/opt/homebrew/Caskroom/${known.cask}") ?? false
+        let old = OldApp {
+            name: known.name.clone(), process: known.process.clone(), app, files, running, setup, guarded: i == 0
+            from_homebrew: if brewed { known.cask.clone() } else { "" }
+        }
+        if running { return .Some(old) }
+        if idle is .None && old.setup is .Some(x) && !x.changes.is_empty() && !old.app.is_empty() { idle = .Some(old) }
+    }
+    idle
+}
+
+/// Every login item in a file that names the app, then the app itself. `$2` says what to do with them.
+priv const LOGIN_ITEMS: str = """
+    me="gui/$$(id -u)"
+    for p in "$$HOME/Library/LaunchAgents"/*.plist /Library/LaunchAgents/*.plist; do
+      grep -qs "/$$1" "$$p" || continue
+      label=$$(/usr/libexec/PlistBuddy -c "Print :Label" "$$p") || continue
+      case $$2 in
+        stop) launchctl bootout "$$me/$$label" ;;
+        forget) launchctl bootout "$$me/$$label"; launchctl disable "$$me/$$label" ;;
+        start) launchctl enable "$$me/$$label"; launchctl bootstrap "$$me" "$$p" ;;
+      esac
+    done
+    exit 0
+
+    """
+
+/// `Mouser.app/`, or Options+'s own name, which its agent's path starts with too.
+priv fn login_name(o: OldApp) -> str { if o.guarded { "logioptionsplus" } else { "${o.process}.app/" } }
+
+priv fn close(o: OldApp, for_good: bool) needs { std.sys.Process } {
+    let _ = attempt("/bin/sh", ["-c", LOGIN_ITEMS, "sh", login_name(o), if for_good { "forget" } else { "stop" }])
+    let _ = attempt("/usr/bin/pkill", ["-x", o.process.clone()])
+    if o.guarded { let _ = attempt("/usr/bin/pkill", ["-x", "logioptionsplus"]) }
+}
+
+priv fn reopen(o: OldApp) needs { std.sys.Process } {
+    let _ = attempt("/bin/sh", ["-c", LOGIN_ITEMS, "sh", login_name(o), "start"])
+    if !o.app.is_empty() { let _ = attempt("/usr/bin/open", ["-g", o.app.clone()]) }
+}
+
+/// Copies the old setup, then moves everything to the Trash. False if the app is still there.
+priv fn throw_away(o: OldApp) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    for known in KNOWN {
+        if known.name != o.name || known.setup.is_empty() { continue }
+        let text = read_file("$home/${known.setup}")
+        // Without the copy that was promised, nothing goes.
+        if !text.is_empty() && !chouse.leave_note("../backup/${o.name}.json", text) { return false }
+    }
+    close(o, true)
+    let _ = attempt("/usr/bin/trash", [o.app.clone()])
+    if std.sys.Fs.exists(o.app) ?? true { return false }
+    for f in o.files { if f != o.app { let _ = attempt("/usr/bin/trash", [f.clone()]) } }
+    true
+}
+
+/// `Chouse.app/Contents`, from the program inside it.
+priv fn home_bundle() -> str needs { std.sys.Fs, std.sys.Process } { chouse.bundle_dir().replace("/Applications/Chouse Settings.app/Contents", "") }
+
+/// What `program` printed, or `.None` if it couldn't run or refused.
+priv fn attempt(program: str, args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    try { .Some(std.sys.Process.run(cmd)?.stdout.clone()) } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None }
+}

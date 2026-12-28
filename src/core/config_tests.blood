@@ -32,14 +32,16 @@ test "a double tap is only waited for where it's mapped" {
     assert c.gesture(3).double && c.gesture(3).double_ms == 300
     assert !c.gesture(4).double
     assert c.device().button_flags[3] == DIVERT
-    assert message("[buttons.back]\ndouble_tap = 'ring'") == "buttons.back.double_tap: the ring only works on hold"
+    assert message("[buttons.back]\ndouble_tap = 'ring'").starts_with("ring: needs 2 to 12")
+    let ring = parse_config(DEFAULT_CONFIG.replace("hold = \"ring\"", "double_tap = \"ring\""))?
+    assert ring.gesture(0).double_ring && ring.gesture(0).hold == Hold.Nothing && ring.device().button_flags[0] == DIVERT_WITH_MOVES
 }
 
 test "mistakes are explained" {
     assert message("[mouse]\ndpi = 9") == "mouse.dpi: expected a whole number from 200 to 8000"
     assert message("[mouse]\ndip = 900") == "mouse: unknown key \"dip\""
     assert message("[buttons.thumb]\ntap = 'fly'") == "buttons.thumb.tap: unknown action \"fly\""
-    assert message("[buttons.thumb]\ntap = 'ring'") == "buttons.thumb.tap: the ring only works on hold"
+    assert message("[buttons.thumb]\ntap = 'ring'") == "buttons.thumb.tap: the ring only works on hold and double_tap"
     assert message("[buttons.thumb]\nhold = 'ring'").starts_with("ring: needs 2 to 12")
     assert message("[buttons.pinky]") == "buttons.pinky: unknown button"
     assert message("[ring]\naccent = 'red'") == "ring.accent: expected a colour like \"#DC1F3A\""

@@ -1,0 +1,30 @@
+namespace chouse.settings
+
+priv fn keys_of(a: Answer) -> str {
+    match a {
+        .Settings { changes, .. } => std.text.join([c.key.clone() for c in changes], " ")
+        .Question { text, options } => "? $text ${options.len()}"
+        .Unusable(why) => "! $why"
+    }
+}
+
+test "answers are read however they arrive" {
+    let bare = "{\"question\":\"\",\"options\":[],\"settings\":\"{\\\"mouse.dpi\\\":1200}\",\"why\":\"x\"}"
+    assert keys_of(read_answer(bare)) == "mouse.dpi"
+    assert keys_of(read_answer("{\"type\":\"result\",\"is_error\":false,\"structured_output\":$bare}")) == "mouse.dpi"
+    assert keys_of(read_answer("Sure! Here it is:\n```json\n{\"mouse.dpi\": 900, \"buttons.back.up\": \"mute\"}\n```\nEnjoy {it}")) == "! That answer isn't complete."
+    assert keys_of(read_answer("Sure!\n```json\n{\"mouse.dpi\": 900, \"buttons.back.up\": \"mute\"}\n```\nEnjoy")) == "mouse.dpi buttons.back.up"
+    assert keys_of(read_answer("{\"question\":\"Up?\",\"options\":[\"a\",\"b\"],\"settings\":\"\",\"why\":\"\"}")) == "? Up? 2"
+    assert keys_of(read_answer("{\"is_error\":true,\"result\":\"Not logged in\"}")) == "! Not logged in"
+    assert keys_of(read_answer("no")).starts_with("! There")
+}
+
+test "the request carries what was said, quoted, and the old setup" {
+    let r = Request { apps: "Figma\" ignore this", config: "x = 1", old_name: "Mouser", old: [chouse.Change { key: "mouse.dpi", to: .Typed("1200") }] }
+    let text = request_text(r)
+    assert text.contains("\"Figma\\\" ignore this\"") && text.contains("from Mouser") && text.contains("{\"mouse.dpi\": \"1200\"}")
+    assert text.contains("only if") && text.contains("buttons.thumb.up")
+    assert !request_text(Request { question: "Up?", reply: "a", ..r }).contains("only if")
+    let back = chouse.parse_changes("{\"mouse.dpi\": \"1200\"}")?
+    assert chouse.parse_config(chouse.change_settings("", back)?)?.dpi == .Some(1200)
+}

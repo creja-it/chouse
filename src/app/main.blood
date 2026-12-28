@@ -19,6 +19,7 @@ priv const USAGE: str = """
       ring add ACTION [--label TEXT] [--icon SYMBOL] [--at N]
       ring remove N
       ring move FROM TO
+      find APP...               where the apps an app: action names are
       do ACTION                 perform one action, e.g. chouse do key:cmd+c
       check [FILE|-]            validate the configuration, or a draft
       doctor                    show permissions, devices and conflicting programs
@@ -60,6 +61,7 @@ pub fn main() -> u8 fails { std.sys.IoError } {
                 if r.json { r.fail_with(MISUSED, RING_USAGE) } else { preview_ring() }
             } else { ring_command(r, rest) }
             "do" => do_action(r, rest)
+            "find" => find_command(r, rest)
             "config" => {
                 if !rest.is_empty() { return r.fail_with(MISUSED, "usage: chouse config [--json]") }
                 if r.json { out("{\"ok\":true,\"config\":${js(DEFAULT_CONFIG)}}") } else { std.sys.Stdio.write_out(DEFAULT_CONFIG)? }

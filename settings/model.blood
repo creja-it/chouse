@@ -41,6 +41,7 @@ pub enum Msg {
     Colors(u64)
     Focused(bool)
     OpenFile
+    Tour(TourMsg)
 }
 
 pub struct State {
@@ -59,16 +60,24 @@ pub struct State {
     pub colors: Vec<str> = ["", "", ""]
     /// Paths of the installed apps, sorted by name.
     pub apps: Vec<str> = []
+    /// Where the apps named in the configuration are; an empty path means nowhere.
+    pub found: Vec<(str, str)> = []
+    /// The first run, while it lasts.
+    pub tour: Option<Tour> = .None
 }
 
 pub const COLORS: [str; 3] = ["accent", "background", "icons"]
 /// Accent, background, icons.
-pub const INKS: [[str; 3]; 4] = [
+pub const INKS: [[str; 3]; 7] = [
     ["#DC1F3A", "#0A0A0A", "#F2F2F2"],
     ["#1F4FD1", "#FFFDF2", "#111827"],
+    ["#F0702A", "#1C0F14", "#F6E9E4"],
+    ["#F2F2F2", "#243B63", "#DCE4F2"],
+    ["#9C2B12", "#F0B9A8", "#2B0F08"],
     ["#F2B705", "#1C1917", "#F5F0E6"],
     ["#0F766E", "#F1F5F0", "#1C2B2A"],
 ]
+pub const INK_NAMES: [str; 7] = ["Blood", "Blueprint", "Iodine", "Chalk", "Rust proof", "Marigold", "Verdigris"]
 
 pub fn gesture_action(b: chouse.Button, gesture: u64) -> chouse.Action {
     match gesture {
@@ -277,10 +286,22 @@ pub fn pressed(key: ui.KeyIn, mods: ui.Mods) -> Option<chouse.KeyCombo> {
 }
 
 /// `Safari` from `/Applications/Safari.app`.
-pub fn app_name(path: str) -> str {
-    let last = path.split("/")
-    let name = if last.is_empty() { path.clone() } else { last[last.len() - 1].clone() }
-    if name.ends_with(".app") { name[..name.len() - 4].clone() } else { name }
+pub fn app_name(path: str) -> str { chouse.app_title(path) }
+
+/// `.None` when nobody looked yet.
+pub fn State.app_file(s: State, name: str) -> Option<str> {
+    for (known, path) in s.found { if known == name { return .Some(path.clone()) } }
+    .None
+}
+
+/// The app an action opens, if it's there to draw.
+pub fn State.app_of(s: State, a: chouse.Action) -> str { if a is .App(name) { s.app_file(name) ?? "" } else { "" } }
+
+pub fn State.app_names(s: State) -> Vec<str> {
+    let names: Vec<str> = []
+    for b in s.config.buttons { if b is .Some(x) { for g in 0..chouse.GESTURES.len() { if gesture_action(x, g) is .App(n) { names.push(n.clone()) } } } }
+    for x in s.config.slots { if x.action is .App(n) { names.push(n.clone()) } }
+    names
 }
 
 /// How `app:` names it: a name with a dot in it would be taken for a bundle id.

@@ -1,0 +1,9 @@
+namespace chouse
+
+test "the status survives the trip through its file" {
+    for s in [SetupStatus {}, SetupStatus { allowed: true, mouse: true, seen: 12, gesture: "ring 3" }, SetupStatus { allowed: true, gesture: "left" }] {
+        assert parse_status(status_text(s)) == .Some(s.clone())
+    }
+    assert parse_status("") is .None && parse_status("true true x") is .None
+    assert practised_slot("ring 3") == .Some(3) && practised_slot("left") is .None
+}

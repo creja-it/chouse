@@ -38,6 +38,9 @@ in `src/core` does, and CI checks it.
 | `action`, `names` | What a button can do, its text form, and how it is named and drawn. |
 | `config`, `options` | The settings, the views other modules need, and pure in-place edits by key. |
 | `config_parser`, `default_config` | TOML to `Config`, and the file written on first run. |
+| `apps` | Which app a name stands for. |
+| `icons`, `icon_art` | Which drawing stands for a symbol or an app, and its outlines. `icon_art` and `settings/icon_tris` are generated: change `scripts/icons/list.txt` and run `scripts/icons/draw.ts`. |
+| `setup_status` | What the agent tells the setup window, as one line of text. |
 | `ink`, `geometry` | The hand-inked shapes of the ring. |
 | `deadline` | The earlier of two optional deadlines. |
 
@@ -50,6 +53,7 @@ in `src/core` does, and CI checks it.
 | `tap` | Rewrites scroll events. |
 | `ring` | The ring's window. |
 | `perform` | Carries out an `Action`. |
+| `apps` | Finds and opens apps, and their icons. |
 | `menu_bar` | The optional icon in the menu bar. |
 | `permission` | The Accessibility permission. |
 
@@ -62,18 +66,44 @@ in `src/core` does, and CI checks it.
 | `commands` | `settings` window, `doctor`, `ring` preview and `do`. |
 | `cli` | `settings list\|get\|set\|unset\|apply`, `ring list\|add\|remove\|move`, `actions`, `check` and `skill`. |
 | `config_file` | Finds, reads and watches `config.toml`. |
+| `setup` | The notes the agent and the window leave each other during the first run. |
 
 ### `settings`
 
 The window is a separate program because Blood's `ui` brings along Metal and more memory than the
-agent needs. The two never talk: the window edits `config.toml`, keeping its comments, and the agent
-notices that the file changed.
+agent needs. The two never talk directly: the window edits `config.toml`, keeping its comments, and the
+agent notices that the file changed. The first run uses the same channel, see below.
 
 | File | |
 |---|---|
 | `model` | What the window shows and how each choice edits the file. No side effects, tested. |
 | `pages`, `picker`, `widgets` | What it looks like. |
+| `look` | The window's colors, from the ring's. |
 | `main` | Opens the window, reads and writes the file. |
+| `tour` | The first run as steps: what each knows and which comes next. No side effects, tested. |
+| `tour_pages`, `mouse_art` | What the first run looks like. |
+| `tour_run` | What it does to the Mac: listens to the agent, runs the AI, closes the old app. |
+| `imports` | Mouser and LinearMouse settings as changes to Chouse's. |
+| `ai` | What is asked of an AI, and how its answer is read. |
+| `proposal` | Changes as rows to accept or refuse. |
+
+### The first run
+
+While `setup/pending` exists next to `config.toml`, setup isn't finished and the window shows it. The
+agent creates it when it finds no configuration, and already watches that folder.
+
+| `setup/` | Written by | |
+|---|---|---|
+| `pending` | agent, or "Set up again" | The window opens on the first run. |
+| `ask` | window | Show the system's permission request now. |
+| `practice` | window | Report gestures instead of carrying them out. Ignored if the window is gone. |
+| `status` | agent | Permission, mouse, and the last gesture. |
+| `ai/` | window | The request to an AI and its answer. |
+
+The AI is the user's own `claude` or `codex`, started without tools, in an empty folder, and told to
+answer with JSON. Its answer goes through the same checks as `chouse settings apply`, `shell:` actions
+start switched off, and nothing is written before the user accepts. The window looks at these files
+three times a second, only on the steps that wait for something. The agent doesn't.
 
 ## Rules that keep it small
 
