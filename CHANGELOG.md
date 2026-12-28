@@ -3,7 +3,7 @@
 What changes for people who use Chouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.2.0 - 2026-12-28
 
 - CLI commands for scripts and AI agents: `settings list|get|set|unset|apply`, `ring list|add|remove|move`, `actions`, draft validation in `check`, and `--json` output with stable exit codes (`0` done, `1` refused, `2` misused) including `doctor --json`.
 - Built-in agent skill (`skills/chouse/SKILL.md`) with `chouse skill [install|uninstall]` for `~/.agents/skills` and `~/.claude/skills`.
