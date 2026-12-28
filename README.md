@@ -36,9 +36,18 @@ You need macOS 15+ on Apple Silicon.
 brew install --cask creja-it/tap/chouse
 ```
 
-Open Chouse once, and it starts at every login. Then allow it in System Settings > Privacy &
-Security > Accessibility. Quit Logi Options+, LinearMouse, Mouser and the like first: two programs
-would fight over the same mouse.
+Open Chouse once, and it starts at every login. The first time, a window takes you through it, in
+about two minutes:
+
+- the Accessibility permission, and a first try of the action ring on your own mouse;
+- your setup, from a few words about how you work: your own Claude Code or Codex turns them into a
+  proposal, or any AI chat by copy and paste. You accept or refuse each row before anything changes;
+- coming from Mouser or LinearMouse, the settings Chouse understands. An app that shares the mouse is
+  closed while you try, because two would fight over it, and can go to the Trash at the end. Logi
+  Options+ settings can't be read, and it's yours to remove.
+
+You can skip it, and find it again in the settings, under Mouse. What you write goes only to the AI you
+pick, which runs as its own program with your account: Chouse itself still has no network access.
 
 You can also download the app from the [releases](https://github.com/creja-it/chouse/releases) and
 move it to Applications.

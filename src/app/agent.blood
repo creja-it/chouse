@@ -6,13 +6,22 @@ priv struct Agent {
     gesture: Gesture
     /// The button the gesture belongs to.
     button: u64
+    status: SetupStatus
+    /// Gestures are being tried out in the setup window.
+    practice: bool
 }
 
 /// Tries the tap itself: once refused, a process keeps being told it isn't trusted.
 priv fn wait_for_tap(config: Config) -> Tap needs { System, std.Unsafe, Mac } {
-    if !trusted(true) { say("waiting for System Settings > Privacy & Security > Accessibility") }
+    // The setup window explains the permission first, then asks for it.
+    if !trusted(!has_note(PENDING)) { say("waiting for System Settings > Privacy & Security > Accessibility") }
     loop {
         if Tap.open(config) is .Some(tap) { break tap }
+        write_status(SetupStatus {})
+        if has_note(ASK) {
+            drop_note(ASK)
+            let _ = trusted(true)
+        }
         std.sys.Clock.sleep(std.time.millis(2000))
     }
 }
@@ -59,6 +68,7 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
         if claim_port(RUNNING) is .None { return 0 }
     }
     let path = config_path()
+    let first = !(std.sys.Fs.exists(path) ?? true)
     let config = match load_config(path) {
         .Some(c) => c
         .None => {
@@ -66,12 +76,14 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
             try { parse_config(DEFAULT_CONFIG)? } catch { ConfigError { .. } => return 1 }
         }
     }
+    if first && leave_note(PENDING, "") && !open_settings() { end_setup() }
     let mode = Cf.default_mode().read()
     let tap = wait_for_tap(config)
     let _ = claim_port(ALLOWED)
     let devices = Devices.open()
     let changed = watch_config(path)
-    let agent = Agent { config, gesture: Gesture.new(), button: 0 }
+    let agent = Agent { config, gesture: Gesture.new(), button: 0, status: SetupStatus { allowed: true }, practice: practising() }
+    write_status(agent.status)
     let ring: Vec<RingView> = []
     let menu: Vec<MenuBar> = []
     if agent.config.menu_bar { menu.push(MenuBar.open()) }
@@ -102,6 +114,8 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
         }
         if changed.read() != 0 {
             changed.write(0)
+            agent.practice = practising()
+            if has_note(PENDING) && read_status() != .Some(agent.status.clone()) { write_status(agent.status) }
             if load_config(path) is .Some(fresh) && fresh != agent.config {
                 if agent.gesture.cancel() is .Some(out) { agent.react(out, mut ring) }
                 agent.config = move fresh
@@ -133,32 +147,47 @@ priv fn Agent.handle(mut a: Agent, e: LinkEvent, now: u64, mut ring: Vec<RingVie
             }
         }
         .Move { dx, dy } => a.gesture.move_by(dx, dy)
-        .Lost => a.gesture.cancel()
-        .Ready(id) => { say("mouse $id ready"); .None }
+        .Lost => { a.mouse_is(false); a.gesture.cancel() }
+        .Ready(id) => { say("mouse $id ready"); a.mouse_is(true); .None }
     }
     if out is .Some(o) { a.react(o, mut ring) }
 }
 
-priv fn Agent.react(a: Agent, out: Out, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
+priv fn Agent.mouse_is(mut a: Agent, there: bool) needs { std.sys.Fs, std.sys.Env } {
+    a.status.mouse = there
+    write_status(a.status)
+}
+
+priv fn Agent.react(mut a: Agent, out: Out, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
     let b: Button = if a.config.buttons[a.button] is .Some(x) { x.clone() } else { Button {} }
     match out {
-        .Tap => perform(b.tap)
-        .DoubleTap => perform(b.double_tap)
+        .Tap => a.carry_out("tap", b.tap)
+        .DoubleTap => a.carry_out("double_tap", b.double_tap)
         .Swipe(d) => match d {
-            .Left => perform(b.left)
-            .Right => perform(b.right)
-            .Up => perform(b.up)
-            .Down => perform(b.down)
+            .Left => a.carry_out("left", b.left)
+            .Right => a.carry_out("right", b.right)
+            .Up => a.carry_out("up", b.up)
+            .Down => a.carry_out("down", b.down)
         }
-        .LongPress => perform(b.hold)
+        .LongPress => a.carry_out("hold", b.hold)
         .RingOpen => ring.push(RingView.open(a.config))
         .RingSelect(slot) => if ring.len() > 0 { ring[0].select(a.config, slot) }
         .RingCancel => close_ring(mut ring)
         .RingCommit(i) => {
             close_ring(mut ring)
-            perform(a.config.slots[i].action)
+            let action = a.config.slots[i].action.clone()
+            a.carry_out("ring $i", action)
         }
     }
+}
+
+/// Performs `action`, or only says which gesture led to it while someone is practising.
+priv fn Agent.carry_out(mut a: Agent, gesture: str, action: Action) needs { System, std.Unsafe, Mac } {
+    if a.practice { a.practice = practising() }
+    if !a.practice { perform(action); return }
+    a.status.seen += 1
+    a.status.gesture = gesture.clone()
+    write_status(a.status)
 }
 
 priv fn close_ring(mut ring: Vec<RingView>) needs { std.Unsafe, Cf, Ui } {

@@ -1,0 +1,141 @@
+namespace chouse.settings
+
+priv fn walk(move t: Tour, ring: bool) -> str {
+    let s = ""
+    while !(t.step is .Done) {
+        t.go(t.following(ring))
+        s.push("${t.step} ")
+    }
+    s.replace("Step.", "")
+}
+
+test "steps that don't apply are left out" {
+    assert walk(Tour {}, true) == "Permission Meet Tell Review Ink Try Done "
+    let old = OldApp { name: "Mouser", process: "Mouser", app: "/Applications/Mouser.app", running: true }
+    assert walk(Tour { old: .Some(old.clone()) }, true) == "Permission Pause Meet Tell Review Ink Try Goodbye Done "
+    let closed = OldApp { running: false, ..old }
+    assert walk(Tour { old: .Some(closed), status: chouse.SetupStatus { allowed: true } }, false) == "Tell Review Ink Try Goodbye Done "
+}
+
+test "practised gestures count once, and on the right step" {
+    let slots = chouse.parse_config(chouse.DEFAULT_CONFIG)?.slots
+    let t = Tour {}
+    t.go(.Meet)
+    t.saw(chouse.SetupStatus { seen: 1, gesture: "tap" }, slots)
+    assert t.too_short && t.rung == ""
+    t.saw(chouse.SetupStatus { seen: 2, gesture: "ring 1" }, slots)
+    assert t.rung == "Copy" && !t.too_short
+    t.go(.Try)
+    t.saw(chouse.SetupStatus { seen: 2, gesture: "ring 1" }, slots)
+    assert !t.ringed
+    t.saw(chouse.SetupStatus { seen: 3, gesture: "ring 1" }, slots)
+    t.saw(chouse.SetupStatus { seen: 4, gesture: "left" }, slots)
+    assert t.ringed && t.swiped
+    // The agent started again, and counts from zero.
+    t.swiped = false
+    t.saw(chouse.SetupStatus { seen: 1, gesture: "up" }, slots)
+    assert t.swiped
+}
+
+test "what an AI passes on from the old setup says so" {
+    let text = chouse.DEFAULT_CONFIG
+    let old = OldApp { name: "Mouser", process: "Mouser", setup: import_mouser("{\"profiles\":{\"default\":{\"mappings\":{\"xbutton1\":\"copy\"}}}}") }
+    let t = Tour { old: .Some(old) }
+    let changes = chouse.parse_changes("{\"buttons.back.tap\": \"key:cmd+c\", \"mouse.dpi\": 1200}")?
+    assert t.review(text, chouse.parse_config(text)?, changes, .Ai)
+    assert t.rows[0].from == "From Mouser" && t.rows[1].from == "New"
+    t.said[1] = "I point at small things"
+    assert t.review(text, chouse.parse_config(text)?, changes, .Ai) && t.rows[1].from == "Your words"
+    assert t.request(text).rejected.contains("1200")
+    assert !t.review(text, chouse.parse_config(text)?, [], .Ai) && t.rows.len() == 2
+}
+
+priv fn guest(step: Step) -> State fails { chouse.ConfigError } {
+    let s = State { config: chouse.parse_config(chouse.DEFAULT_CONFIG)? }
+    s.take_in(chouse.DEFAULT_CONFIG.clone())
+    let setup = import_mouser("{\"profiles\":{\"default\":{\"mappings\":{\"xbutton1\":\"copy\",\"xbutton2\":\"cycle_dpi\"}}},\"settings\":{\"dpi\":1600}}")
+    let t = Tour {
+        step, curtain: 2, status: chouse.SetupStatus { mouse: true }
+        old: .Some(OldApp { name: "Mouser", process: "Mouser", app: "/Applications/Mouser.app", files: ["/Applications/Mouser.app"], setup })
+        agents: [AiAgent { kind: .Claude, path: "/bin/claude" }, AiAgent { kind: .Codex, path: "/bin/codex" }]
+    }
+    let _ = t.review(s.text, s.config, t.old_changes(), .Old)
+    s.tour = .Some(t)
+    s
+}
+
+/// What a click on `id` sends.
+priv fn clicked(s: State, id: ui.Id) -> str {
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let sent = ""
+    w.input_with(mut sent, .Activate { id }, { _sent, mut v => draw(s, mut v) }) { mut sent, move m, move c =>
+        if m is .Tour(x) { sent = match x { .Next => "next", .Ask => "ask", .Accept => "accept", .Trash => "trash", .Switch(i) => "switch $i", .Skip => "skip", .UseOld => "old", .Finish { .. } => "finish", .Colours(i) => "ink $i", _ => "other" } }
+        move c
+    }
+    sent
+}
+
+test "every step can be drawn and its main choice pressed" {
+    let tour = ui.key("root").child("tour")
+    for (step, name, wanted) in [
+        (Step.Tell, "ask", "ask"), (Step.Review, "use", "accept"), (Step.Ink, "use", "next"), (Step.Try, "skip", "next")
+        (Step.Goodbye, "trash", "trash"), (Step.Done, "close", "finish"), (Step.Meet, "next", "next"), (Step.Pause, "mine", "next"),
+    ] {
+        assert clicked(guest(step)?, tour.child("step-$step").child("foot").child("in").child(name)) == wanted
+    }
+    assert clicked(guest(.Tell)?, tour.child("skip").child("skip")) == "skip"
+    assert clicked(guest(.Tell)?, tour.child("step-${Step.Tell}").child("foot").child("in").child("old")) == "old"
+    assert clicked(guest(.Review)?, tour.child("step-${Step.Review}").child("rows").child("in").child("list").index(1).child("switch").child("press")) == "switch 1"
+    assert clicked(guest(.Ink)?, tour.child("step-${Step.Ink}").child("inks").child("in").index(3)) == "ink 3"
+    assert clicked(guest(.Permission)?, tour.child("step-${Step.Permission}").child("foot").child("in").child("open")) == "other"
+    assert clicked(guest(.Think)?, tour.child("step-${Step.Think}").child("foot").child("in").child("stop")) == "other"
+}
+
+test "colours that can't be read don't reach the window" {
+    let c = chouse.parse_config("ring.accent = '#111111'\nring.background = '#0A0A0A'\nring.icons = '#222222'")?
+    let k = look_of(c.ring)
+    assert k.paper == look_of(chouse.parse_config("")?.ring).paper && k.bone == look_of(chouse.parse_config("")?.ring).bone
+    for i in INKS {
+        let ring = chouse.parse_config("ring.accent = '${i[0]}'\nring.background = '${i[1]}'\nring.icons = '${i[2]}'")?.ring
+        assert contrast(ring.icons, ring.background) >= 4.5 && look_of(ring).paper == rgb(ring.background)
+    }
+}
+
+/// What typing after a click at a point sends.
+priv fn typed_at(s: State, x: f32, y: f32) -> str {
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let sent = ""
+    for input in [ui.Input.Down { x, y }, ui.Input.Up { x, y }, ui.Input.Commit { text: "hi" }] {
+        w.input_with(mut sent, input, { _sent, mut v => draw(s, mut v) }) { mut sent, move m, move c =>
+            if m is .Tour(.Say { field, text }) { sent = "$field $text" }
+            move c
+        }
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    }
+    sent
+}
+
+test "a click in a field lets you type in it" {
+    let s = guest(.Tell)?
+    assert typed_at(s, 300.0, 202.0) == "0 hi"
+    assert typed_at(s, 300.0, 280.0) == "1 hi"
+}
+
+test "the wheel counts over the last try, and its choices still answer" {
+    let s = guest(.Try)?
+    let w = ui.Scene.open<Msg>(512, 860.0, 600.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let sent = ""
+    for input in [ui.Input.Wheel { x: 400.0, y: 300.0, dy: 40.0 }, ui.Input.Down { x: 780.0, y: 548.0 }, ui.Input.Up { x: 780.0, y: 548.0 }] {
+        w.input_with(mut sent, input, { _sent, mut v => draw(s, mut v) }) { mut sent, move m, move c =>
+            if m is .Tour(.Scrolled) { sent.push("scrolled ") } else if m is .Tour(.Next) { sent.push("next ") }
+            move c
+        }
+    }
+    assert sent == "scrolled next "
+}

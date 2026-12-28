@@ -1,0 +1,49 @@
+/// The window's colours, which are the ring's. Pure.
+namespace chouse.settings
+
+@derive(Copy)
+pub struct Look {
+    pub paper: ui.Color
+    pub ink: ui.Color
+    /// Text and symbols.
+    pub bone: ui.Color
+    pub dim: ui.Color
+    pub panel: ui.Color
+    pub raised: ui.Color
+    pub line: ui.Color
+}
+
+priv const DEFAULT_LOOK: [chouse.Rgb; 3] = [
+    chouse.Rgb { r: 0.8627, g: 0.1216, b: 0.2275 }, chouse.Rgb { r: 0.0392, g: 0.0392, b: 0.0392 }, chouse.Rgb { r: 0.949, g: 0.949, b: 0.949 },
+]
+
+/// Colours that make a fine ring can make text unreadable: then the window keeps its own.
+pub fn look_of(c: chouse.RingStyle) -> Look {
+    let fine = contrast(c.icons, c.background) >= 4.5 && contrast(c.accent, c.background) >= 2.4
+    let ink = if fine { c.accent } else { DEFAULT_LOOK[0] }
+    let paper = if fine { c.background } else { DEFAULT_LOOK[1] }
+    let bone = if fine { c.icons } else { DEFAULT_LOOK[2] }
+    Look {
+        paper: rgb(paper), ink: rgb(ink), bone: rgb(bone)
+        dim: rgb(between(paper, bone, 0.66)), panel: rgb(between(paper, bone, 0.05))
+        raised: rgb(between(paper, bone, 0.11)), line: rgb(between(paper, bone, 0.18))
+    }
+}
+
+pub fn rgb(c: chouse.Rgb) -> ui.Color {
+    ui.Color.srgb((c.r * 255.0 + 0.5).to_u8(), (c.g * 255.0 + 0.5).to_u8(), (c.b * 255.0 + 0.5).to_u8(), 1.0)
+}
+
+priv fn between(a: chouse.Rgb, b: chouse.Rgb, t: f64) -> chouse.Rgb {
+    chouse.Rgb { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }
+}
+
+priv fn light(x: f64) -> f64 { if x <= 0.03928 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) } }
+priv fn luminance(c: chouse.Rgb) -> f64 { 0.2126 * light(c.r) + 0.7152 * light(c.g) + 0.0722 * light(c.b) }
+
+/// As WCAG measures it, from 1 to 21.
+pub fn contrast(a: chouse.Rgb, b: chouse.Rgb) -> f64 {
+    let x = luminance(a) + 0.05
+    let y = luminance(b) + 0.05
+    if x > y { x / y } else { y / x }
+}

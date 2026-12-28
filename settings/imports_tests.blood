@@ -1,0 +1,55 @@
+namespace chouse.settings
+
+priv fn value_of(i: Imported, key: str) -> str {
+    for c in i.changes { if c.key == key && c.to is .Typed(v) { return v.clone() } }
+    ""
+}
+priv fn lost(i: Imported, what: str) -> bool {
+    for x in i.lost { if x == what { return true } }
+    false
+}
+
+test "Mouser's active profile comes along" {
+    let i = import_mouser("""
+        {"version": 9, "active_profile": "default", "profiles": {"default": {"label": "Default", "mappings": {
+          "middle": "none", "gesture": "mission_control", "gesture_left": "space_left", "gesture_right": "none",
+          "xbutton1": "gesture_swipe", "xbutton1_tap": "copy", "xbutton1_up": "custom:ctrl+shift+a", "xbutton2": "cycle_dpi",
+          "mode_shift": "activate_actions_ring"}}, "figma": {"mappings": {}}},
+          "settings": {"invert_vscroll": true, "invert_hscroll": false, "dpi": 1600, "smart_shift_mode": "ratchet", "smart_shift_enabled": true, "smart_shift_threshold": 25}}
+        """)
+    let m = i ?? Imported {}
+    assert value_of(m, "buttons.thumb.tap") == "mission_control" && value_of(m, "buttons.thumb.left") == "space_left"
+    assert value_of(m, "buttons.thumb.right") == "" && value_of(m, "buttons.middle.tap") == ""
+    assert value_of(m, "buttons.back.tap") == "key:cmd+c" && value_of(m, "buttons.back.up") == "key:ctrl+shift+a"
+    assert value_of(m, "buttons.wheel_mode.hold") == "ring"
+    assert value_of(m, "scroll.mouse.reverse_vertical") == "true" && value_of(m, "scroll.mouse.reverse_horizontal") == "false"
+    assert value_of(m, "mouse.dpi") == "1600" && value_of(m, "mouse.smart_shift") == "25"
+    assert lost(m, "cycle dpi") && lost(m, "profiles for single apps")
+    let _ = chouse.parse_config(chouse.change_settings(chouse.DEFAULT_CONFIG, m.changes)?)?
+}
+
+test "LinearMouse's schemes for every mouse come along" {
+    let i = import_linearmouse("""
+        {"schemes": [
+          {"if": {"device": {"category": "mouse"}}, "scrolling": {"reverse": {"vertical": true}, "distance": 3}, "pointer": {"acceleration": 0},
+           "buttons": {"mappings": [
+             {"button": 4, "action": {"keyPress": ["command", "c"]}},
+             {"button": 3, "command": true, "action": "launchpad"},
+             {"trigger": {"input": {"button": 2}}, "outcomes": {"shortPress": "missionControl", "longPress": {"run": "say hi"}, "swipe": {"left": "missionControl.spaceLeft", "up": "keyboard.brightnessUp"}}}]}},
+          {"if": {"device": {"category": "trackpad"}}, "scrolling": {"reverse": false}},
+          {"if": [{"app": "com.figma.Desktop"}], "scrolling": {"reverse": false}}]}
+        """)
+    let m = i ?? Imported {}
+    assert value_of(m, "scroll.mouse.reverse_vertical") == "true" && value_of(m, "scroll.mouse.lines") == "3"
+    assert value_of(m, "scroll.trackpad.reverse_vertical") == "false"
+    assert value_of(m, "buttons.forward.tap") == "key:cmd+c" && value_of(m, "buttons.back.tap") == ""
+    assert value_of(m, "buttons.middle.tap") == "mission_control" && value_of(m, "buttons.middle.hold") == "shell:say hi"
+    assert value_of(m, "buttons.middle.left") == "space_left"
+    assert lost(m, "keyboard brightness up") && lost(m, "settings for single apps or displays") && lost(m, "buttons with a key held down")
+    let _ = chouse.parse_config(chouse.change_settings(chouse.DEFAULT_CONFIG, m.changes)?)?
+}
+
+test "a file that isn't theirs isn't read" {
+    for text in ["", "[]", "{", "{\"profiles\": {}}"] { assert import_mouser(text) is .None }
+    assert import_linearmouse("nope") is .None
+}

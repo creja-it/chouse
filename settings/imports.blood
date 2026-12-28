@@ -1,0 +1,275 @@
+/// Reads the configuration of other mouse programs as changes to Chouse's. Pure, and generous: what
+/// can't be understood is named, never guessed. Formats read from the source of Mouser and LinearMouse.
+namespace chouse.settings
+
+pub struct Imported {
+    pub changes: Vec<chouse.Change> = []
+    /// What has no equivalent, in words.
+    pub lost: Vec<str> = []
+}
+
+priv const DIRECTIONS: [str; 4] = ["left", "right", "up", "down"]
+
+pub fn json_field(v: std.json.Value, name: str) -> Option<std.json.Value> {
+    let .Object { keys, values } = v else { return .None }
+    for i in 0..keys.len() { if keys[i] == name { return .Some(values[i].clone()) } }
+    .None
+}
+pub fn json_text(v: Option<std.json.Value>) -> str { if v is .Some(x) && x is .Str { value } { value.clone() } else { "" } }
+pub fn json_items(v: Option<std.json.Value>) -> Vec<std.json.Value> {
+    let all: Vec<std.json.Value> = []
+    if v is .Some(x) && x is .List { items } { for i in 0..items.len() { all.push(items[i].clone()) } }
+    all
+}
+priv fn json_bool(v: Option<std.json.Value>) -> Option<bool> { if v is .Some(x) && x is .Bool { value } { .Some(value) } else { .None } }
+priv fn json_whole(v: Option<std.json.Value>) -> Option<u64> {
+    if v is .Some(x) && x is .Number { .. } { (try std.num.parse_u64(std.json.encode(x))).ok() } else { .None }
+}
+
+/// Files edited by hand may have comments or a mark at the start; those aren't read.
+pub fn read_json(text: str) -> Option<std.json.Value> { (try std.json.decode<std.json.Value>(text)).ok() }
+
+priv fn Imported.set(mut out: Imported, key: str, value: str) {
+    for c in mut out.changes { if c.key == key { c.to = .Typed(value.clone()); return } }
+    out.changes.push(chouse.Change { key: key.clone(), to: .Typed(value.clone()) })
+}
+priv fn Imported.lose(mut out: Imported, what: str) {
+    for x in out.lost { if x == what { return } }
+    out.lost.push(what.clone())
+}
+
+// Mouser
+
+/// `xbutton1` is the back button; `gesture` is the one under the thumb.
+priv const MOUSER_BUTTONS: [str; 5] = ["gesture", "mode_shift", "middle", "xbutton1", "xbutton2"]
+
+pub fn import_mouser(text: str) -> Option<Imported> {
+    let doc = read_json(text)?
+    let profiles = json_field(doc, "profiles")?
+    let active = json_text(json_field(doc, "active_profile"))
+    let profile = match json_field(profiles, active) { .Some(p) => p, .None => json_field(profiles, "default")? }
+    let mappings = json_field(profile, "mappings")?
+    let out = Imported {}
+    if profiles is .Object { keys, .. } && keys.len() > 1 { out.lose("profiles for single apps") }
+    for b in 0..MOUSER_BUTTONS.len() {
+        let name = MOUSER_BUTTONS[b]
+        let press = json_text(json_field(mappings, name))
+        let swipes = b == 0 || press == "gesture_swipe"
+        if press == "gesture_swipe" || (b == 0 && press.is_empty()) { press = json_text(json_field(mappings, "${name}_tap")) }
+        out.mouser(b, "tap", press)
+        if swipes { for d in DIRECTIONS { out.mouser(b, d, json_text(json_field(mappings, "${name}_$d"))) } }
+    }
+    let .Some(s) = json_field(doc, "settings") else { return .Some(out) }
+    if json_bool(json_field(s, "invert_vscroll")) is .Some(on) { out.set("scroll.mouse.reverse_vertical", "$on") }
+    if json_bool(json_field(s, "invert_hscroll")) is .Some(on) { out.set("scroll.mouse.reverse_horizontal", "$on") }
+    if json_whole(json_field(s, "dpi")) is .Some(dpi) && dpi >= 200 && dpi <= 8000 { out.set("mouse.dpi", "$dpi") }
+    let auto = json_bool(json_field(s, "smart_shift_enabled")) ?? false
+    if auto {
+        if json_whole(json_field(s, "smart_shift_threshold")) is .Some(n) && n >= 1 && n <= 50 { out.set("mouse.smart_shift", "$n") }
+    } else if json_text(json_field(s, "smart_shift_mode")) == "ratchet" { out.set("mouse.smart_shift", "ratchet") }
+    .Some(out)
+}
+
+priv fn Imported.mouser(mut out: Imported, button: u64, gesture: str, action: str) {
+    if action.is_empty() || action == "none" { return }
+    let name = chouse.BUTTON_NAMES[button]
+    if action == "activate_actions_ring" { out.set("buttons.$name.hold", "ring"); return }
+    let .Some(a) = mouser_action(action) else { out.lose(action.replace("_", " ").replace("custom:", "")); return }
+    out.set("buttons.$name.$gesture", a)
+}
+
+priv const MOUSER_ACTIONS: [(str, str); 40] = [
+    ("alt_tab", "key:cmd+tab"), ("alt_shift_tab", "key:cmd+shift+tab"),
+    ("browser_back", "key:cmd+bracket_left"), ("browser_forward", "key:cmd+bracket_right"),
+    ("copy", "key:cmd+c"), ("paste", "key:cmd+v"), ("cut", "key:cmd+x"), ("undo", "key:cmd+z"),
+    ("select_all", "key:cmd+a"), ("save", "key:cmd+s"), ("find", "key:cmd+f"),
+    ("close_tab", "key:cmd+w"), ("new_tab", "key:cmd+t"),
+    ("next_tab", "key:cmd+shift+bracket_right"), ("prev_tab", "key:cmd+shift+bracket_left"),
+    ("win_d", "mission_control"), ("task_view", "mission_control"), ("mission_control", "mission_control"),
+    ("app_expose", "app_expose"), ("space_left", "space_left"), ("space_right", "space_right"),
+    ("show_desktop", "show_desktop"), ("launchpad", "launchpad"),
+    ("volume_up", "volume_up"), ("volume_down", "volume_down"), ("volume_mute", "mute"),
+    ("play_pause", "play_pause"), ("next_track", "next_track"), ("prev_track", "previous_track"),
+    ("zoom_in", "key:cmd+equal"), ("zoom_out", "key:cmd+minus"),
+    ("page_up", "key:page_up"), ("page_down", "key:page_down"), ("home", "key:home"), ("end", "key:end"),
+    ("mouse_middle_click", "middle_click"), ("mouse_back_click", "back"), ("mouse_forward_click", "forward"),
+    ("screenshot_region_clip", "key:ctrl+shift+cmd+4"), ("screenshot_region_file", "screenshot"),
+]
+
+priv fn mouser_action(name: str) -> Option<str> {
+    if name.starts_with("custom:") {
+        let keys: Vec<str> = []
+        for k in name.replace("custom:", "").split("+") { keys.push(k.clone()) }
+        return keys_action(keys)
+    }
+    for m in MOUSER_ACTIONS { if m.0 == name { return .Some(m.1.clone()) } }
+    .None
+}
+
+// LinearMouse
+
+pub fn import_linearmouse(text: str) -> Option<Imported> {
+    let doc = read_json(text)?
+    let out = Imported {}
+    // Later schemes win over earlier ones, as in LinearMouse.
+    for scheme in json_items(json_field(doc, "schemes")) {
+        let kind = scheme_kind(json_field(scheme, "if"))
+        if kind is .Other { out.lose("settings for single apps or displays"); continue }
+        let where_ = if kind is .Trackpad { "trackpad" } else { "mouse" }
+        if json_field(scheme, "scrolling") is .Some(s) {
+            if json_field(s, "reverse") is .Some(r) {
+                let both = json_bool(.Some(r.clone()))
+                let v = if both is .None { json_bool(json_field(r, "vertical")) } else { both }
+                let h = if both is .None { json_bool(json_field(r, "horizontal")) } else { both }
+                if v is .Some(on) { out.set("scroll.$where_.reverse_vertical", "$on") }
+                if h is .Some(on) { out.set("scroll.$where_.reverse_horizontal", "$on") }
+            }
+            if json_field(s, "distance") is .Some(d) && kind is .Mouse {
+                let lines = if d is .Object { .. } { json_whole(json_field(d, "vertical")) } else { json_whole(.Some(d.clone())) }
+                match lines {
+                    .Some(n) => if n <= 100 { out.set("scroll.mouse.lines", "$n") }
+                    .None => out.lose("scrolling by pixels")
+                }
+            }
+            if json_field(s, "smoothed") is .Some(_) { out.lose("smoothed scrolling") }
+        }
+        if json_field(scheme, "pointer") is .Some(_) { out.lose("pointer speed and acceleration") }
+        if kind is .Mouse && json_field(scheme, "buttons") is .Some(b) {
+            for m in json_items(json_field(b, "mappings")) { out.linear_mapping(m) }
+        }
+    }
+    .Some(out)
+}
+
+priv enum SchemeKind { Mouse, Trackpad, Other }
+
+/// One condition, or a list where any will do.
+priv fn scheme_kind(when: Option<std.json.Value>) -> SchemeKind {
+    let .Some(w) = when else { return .Mouse }
+    let all: Vec<std.json.Value> = if w is .List { .. } { json_items(when) } else { [w.clone()] }
+    if all.is_empty() { return .Mouse }
+    let kind = SchemeKind.Other
+    for c in all {
+        let narrow = false
+        for k in ["app", "parentApp", "groupApp", "processName", "processPath", "display"] {
+            if json_field(c, k) is .Some(x) && !(x is .Null) { narrow = true }
+        }
+        if narrow { continue }
+        let category = json_field(json_field(c, "device") ?? .Null, "category")
+        let names = json_items(category.clone())
+        if names.is_empty() { names.push(.Str { value: json_text(category) }) }
+        for n in names {
+            let name = json_text(.Some(n.clone()))
+            if name == "trackpad" { if kind is .Other { kind = .Trackpad } } else { kind = .Mouse }
+        }
+    }
+    kind
+}
+
+priv fn Imported.linear_mapping(mut out: Imported, m: std.json.Value) {
+    let trigger = json_field(m, "trigger")
+    let held = false
+    for k in ["command", "shift", "option", "control"] {
+        if json_bool(json_field(m, k)) ?? false { held = true }
+    }
+    if trigger is .Some(t) {
+        if json_field(t, "modifiers") is .Some(x) && is_something(x) { held = true }
+    }
+    if held { out.lose("buttons with a key held down"); return }
+    let input = if trigger is .Some(t) { json_field(t, "input") ?? .Null } else { m.clone() }
+    let number = json_whole(json_field(input, "button"))
+    let button = match number {
+        .Some(2) => "middle"
+        .Some(3) => "back"
+        .Some(4) => "forward"
+        _ => { out.lose("wheel tilts and other buttons"); return }
+    }
+    let outcomes = json_field(m, "outcomes")
+    let press = if outcomes is .Some(o) { json_field(o, "shortPress") } else { json_field(m, "action") }
+    out.linear(button, "tap", press)
+    if outcomes is .Some(o) {
+        out.linear(button, "hold", json_field(o, "longPress"))
+        if json_field(o, "swipe") is .Some(s) { for d in DIRECTIONS { out.linear(button, d, json_field(s, d)) } }
+    }
+}
+
+/// Neither null, false, nor empty.
+priv fn is_something(v: std.json.Value) -> bool {
+    match v {
+        .Null => false
+        .Bool { value } => value
+        .List { items } => items.len() > 0
+        .Object { values, .. } => {
+            for i in 0..values.len() { if is_something(values[i]) { return true } }
+            false
+        }
+        _ => true
+    }
+}
+
+priv fn Imported.linear(mut out: Imported, button: str, gesture: str, action: Option<std.json.Value>) {
+    let .Some(raw) = action else { return }
+    // An outcome may wrap its action.
+    let a = json_field(raw, "action") ?? raw
+    let name = json_text(.Some(a.clone()))
+    if a is .Null || name == "auto" { return }
+    let known: Option<str> = if !name.is_empty() { linear_action(name) } else {
+        let line = json_text(json_field(a, "run"))
+        if !line.is_empty() { .Some("shell:$line") } else {
+            let keys: Vec<str> = []
+            for k in json_items(json_field(a, "keyPress")) { keys.push(json_text(.Some(k.clone()))) }
+            keys_action(keys)
+        }
+    }
+    let .Some(found) = known else { out.lose(if name.is_empty() { "a shortcut on $button" } else { spaced(name) }); return }
+    out.set("buttons.$button.$gesture", found)
+}
+
+priv const LINEAR_ACTIONS: [(str, str); 18] = [
+    ("none", "none"), ("missionControl", "mission_control"), ("missionControl.spaceLeft", "space_left"),
+    ("missionControl.spaceRight", "space_right"), ("appExpose", "app_expose"), ("launchpad", "launchpad"),
+    ("showDesktop", "show_desktop"), ("media.volumeUp", "volume_up"), ("media.volumeDown", "volume_down"),
+    ("media.mute", "mute"), ("media.playPause", "play_pause"), ("media.next", "next_track"),
+    ("media.previous", "previous_track"), ("mouse.button.middle", "middle_click"), ("mouse.button.back", "back"),
+    ("mouse.button.forward", "forward"), ("window.minimize", "key:cmd+m"), ("lookUpAndDataDetectors", "key:ctrl+cmd+d"),
+]
+
+priv fn linear_action(name: str) -> Option<str> {
+    for m in LINEAR_ACTIONS { if m.0 == name { return .Some(m.1.clone()) } }
+    .None
+}
+
+priv const CAPITALS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+/// `keyboard.brightnessUp` as `keyboard brightness up`.
+priv fn spaced(name: str) -> str {
+    if !name.is_ascii() { return name.clone() }
+    let s = ""
+    for i in 0..name.len() {
+        let c = name[i..i + 1]
+        let small = CAPITALS.find(c) ?? 26
+        if small < 26 { s.push(" ${"abcdefghijklmnopqrstuvwxyz"[small..small + 1]}") } else { s.push(if c == "." { " " } else { c }) }
+    }
+    s
+}
+
+/// Other programs' key names, in Chouse's words.
+priv const KEY_WORDS: [(str, str); 32] = [
+    ("command", "cmd"), ("commandRight", "cmd"), ("super", "cmd"), ("option", "alt"), ("optionRight", "alt"), ("opt", "alt"),
+    ("control", "ctrl"), ("controlRight", "ctrl"), ("shiftRight", "shift"), ("enter", "return"), ("escape", "esc"),
+    ("backspace", "delete"), ("delete", "forward_delete"), ("arrowLeft", "left"), ("arrowRight", "right"),
+    ("arrowUp", "up"), ("arrowDown", "down"), ("pageUp", "page_up"), ("pageDown", "page_down"),
+    ("pageup", "page_up"), ("pagedown", "page_down"), ("[", "bracket_left"), ("]", "bracket_right"), ("-", "minus"),
+    ("=", "equal"), (",", "comma"), (".", "period"), ("/", "slash"), (";", "semicolon"), ("'", "quote"), ("`", "grave"), ("\\", "backslash"),
+]
+
+priv fn keys_action(keys: Vec<str>) -> Option<str> {
+    let words: Vec<str> = []
+    for k in keys {
+        let word = k.trim().clone()
+        for m in KEY_WORDS { if m.0 == k.trim() { word = m.1.clone() } }
+        words.push(word)
+    }
+    let combo = chouse.parse_keys(std.text.join(words, "+"))?
+    .Some("key:${chouse.keys_text(combo)}")
+}

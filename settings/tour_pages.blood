@@ -1,0 +1,540 @@
+/// What each step of the first run looks like.
+namespace chouse.settings
+
+priv fn say(m: TourMsg) -> Msg { .Tour(m.clone()) }
+
+pub fn tour_view(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
+    v.stack("tour", ui.Box { h: .Fill }) { mut v =>
+        if t.step is .Open { opening(k, t, mut v) } else {
+            let fresh = v.style(ui.Style { fade_enter: true, transition: .Curve(ui.motion.SETTLE.enter) })
+            v.stack("step-${t.step}", ui.Box { h: .Fill, style: fresh }) { mut v =>
+                match t.step {
+                    .Open => {}
+                    .Permission => permission(k, t, mut v)
+                    .Pause => pause(k, t, mut v)
+                    .Meet => meet(k, t, mut v)
+                    .Tell => if t.agents.is_empty() { tell_by_hand(k, s, t, mut v) } else { tell(k, s, t, mut v) }
+                    .Think => think(k, t, mut v)
+                    .Review => review(k, t, mut v)
+                    .Ink => ink(k, s, mut v)
+                    .Try => try_it(k, t, mut v)
+                    .Goodbye => goodbye(k, t, mut v)
+                    .Done => done(k, t, mut v)
+                }
+                // Only here: a handler around the fields would keep clicks from reaching them.
+                if t.step is .Try && !t.scrolled {
+                    v.on_input { move e => if e.kind is .Wheel { .. } { .Send(say(.Scrolled)) } else { .Pass } }
+                }
+            }
+        }
+        if !(t.step is .Open | .Done) {
+            v.col("skip", ui.Box { h: .Hug, align: .End, pad: ui.Insets { left: 0.0, top: 18.0, right: 28.0, bottom: 0.0 } }) { mut v =>
+                link(k, mut v, "skip", "Skip setup", say(.Skip))
+            }
+        }
+        level(k, t, mut v)
+    }
+}
+
+/// Ink rising along the bottom edge as setup goes on.
+priv fn level(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let w = v.spring("level", t.progress(), ui.motion.DRIFT) * v.vp().w
+    if w < 4.0 { return }
+    v.col("level", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        v.decorative()
+        v.stack("ink", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 5.0 } }) { mut v =>
+            let box = chouse.Rect { x: -3.0, y: -9.0, w: w.to_f64() + 3.0, h: 8.0 }
+            fill(mut v, chouse.inked(chouse.box_shape(box), 1.8, 3), chouse.Point { x: w.to_f64() / 2.0, y: -5.0 }, chouse.Point { x: 0.0, y: 0.0 }, 1.0, k.ink)
+        }
+    }
+}
+
+// Pieces
+
+/// Something at a fixed place in the window.
+priv fn place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.col("in", ui.Box { w: .Fixed { pt: w }, h: .Hug, gap }) { mut v => body(mut v) }
+    }
+}
+
+/// The row of choices at the bottom.
+priv fn foot(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col("foot", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: 56.0, top: 0.0, right: 56.0, bottom: 34.0 } }) { mut v =>
+        v.row("in", ui.Box { h: .Hug, gap: 22.0, align: .Center }) { mut v => body(mut v) }
+    }
+}
+
+priv fn heading(k: Look, mut v: ui.View<Msg>, text: str, size: f32) {
+    let style = v.style(ui.Style { font: ui.Font.sized(size, ui.FACE_BOLD), color: .Some(k.bone) })
+    v.text_box("heading", text, .Fill, .Hug, style)
+}
+
+/// The main choice: a stamp to press.
+priv fn go(mut v: ui.View<Msg>, key: str, text: str, ink: ui.Color, paper: ui.Color, move msg: Msg) {
+    let font = ui.Font { face: ui.FACE_MONO, ..ui.Font.aligned(15.0, ui.FACE_BOLD, .Center) }
+    let w = std.f32.ceil(v.measure_text(text, font)) + 34.0
+    let h = 40.0
+    let style = v.style(ui.Style { font, color: .Some(paper) })
+    v.stack(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        v.on_click(move msg)
+        v.describe(0, text)
+        let box = chouse.Rect { x: 1.0, y: 1.0 - h.to_f64(), w: w.to_f64() - 2.0, h: h.to_f64() - 2.0 }
+        fill(mut v, chouse.inked(chouse.box_shape(box), 2.4, 4), chouse.Point { x: w.to_f64() / 2.0, y: 0.0 - h.to_f64() / 2.0 }, chouse.Point { x: 0.0, y: 0.0 }, 1.0, ink)
+        v.col("mid", ui.Box { h: .Fill, justify: .Center }) { mut v => v.text_box("text", text, .Fill, .Hug, style) }
+    }
+}
+
+/// The other choices: words to press.
+priv fn link(k: Look, mut v: ui.View<Msg>, key: str, text: str, move msg: Msg) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(4.0, 6.0), radius: 3.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(k.raised)
+        color: .Some(k.dim), hover_color: .Some(k.bone), font: ui.Font.sized(13.5, ui.FACE_REGULAR)
+    })
+    v.button_box(key, text, .Hug, .Hug, style, move msg)
+}
+
+/// A drop pointing up, `r` big around (`x`, `y`) of the container.
+priv fn drop(mut v: ui.View<Msg>, x: f64, y: f64, r: f64, rough: f64, seed: u64, color: ui.Color) {
+    let zero = chouse.Point { x: 0.0, y: 0.0 }
+    fill(mut v, chouse.inked(chouse.drop_shape(zero, r, true), rough, seed), zero, chouse.Point { x, y }, 1.0, color)
+}
+
+/// The mouse, with one part inked.
+priv fn mouse(k: Look, mut v: ui.View<Msg>, height: f64, lit: u64) {
+    let scale = height / MOUSE_H
+    let zero = chouse.Point { x: 0.0, y: 0.0 }
+    v.stack("mouse", ui.Box { w: .Fixed { pt: (MOUSE_W * scale).to_f32() }, h: .Fixed { pt: height.to_f32() } }) { mut v =>
+        v.describe(0, "A mouse seen from above")
+        let body = mouse_body()
+        fill(mut v, body.outline, body.centre, zero, scale, if lit == PART_BODY { k.line } else { k.raised })
+        let rest = mouse_rest()
+        fill(mut v, rest.outline, rest.centre, zero, scale, k.panel)
+        for seam in mouse_seams() { fill(mut v, seam.outline, seam.centre, zero, scale, k.paper) }
+        for part in [2u64, 1, 3, 4, 0] {
+            let p = mouse_part(part)
+            fill(mut v, p.outline, p.centre, zero, scale, if part == lit { k.ink } else { k.line })
+        }
+    }
+}
+
+// Steps
+
+priv fn opening(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let fall = v.spring("fall", if t.curtain > 0 { 1.0 } else { 0.0 }, ui.motion.DRIFT).to_f64()
+    let flood = v.spring("flood", if t.curtain > 1 { 1.0 } else { 0.0 }, ui.motion.DRIFT).to_f64()
+    let w = v.vp().w.to_f64()
+    let h = v.vp().h.to_f64()
+    v.stack("curtain", ui.Box { h: .Fill }) { mut v =>
+        v.decorative()
+        drop(mut v, w / 2.0, fall * (h * 0.52 + 90.0) - 90.0, 40.0, 2.0, 11, k.ink)
+        if flood > 0.0 {
+            let zero = chouse.Point { x: 0.0, y: 0.0 }
+            fill(mut v, chouse.inked(chouse.circle(zero, 60.0), 2.0, 5), zero, chouse.Point { x: w / 2.0, y: h * 0.52 }, flood * (w + h) / 100.0, k.ink)
+        }
+    }
+    if flood < 0.6 { return }
+    place(mut v, "title", 56.0, 130.0, 620.0, 5.0) { mut v =>
+        stamp(k, mut v, "one", "MOUSE", 68.0, k.paper, k.ink, 3)
+        stamp(k, mut v, "two", "MANIPULATION", 68.0, k.paper, k.ink, 21)
+    }
+    place(mut v, "about", 56.0, 398.0, 440.0, 0.0) { mut v =>
+        let style = v.style(ui.Style { font: ui.Font.sized(18.0, ui.FACE_MEDIUM), color: .Some(k.paper) })
+        v.text_box("text", "Let's make your mouse yours. It takes about two minutes, and you can change everything later.", .Fill, .Hug, style)
+    }
+    foot(mut v) { mut v => go(mut v, "begin", "Begin", k.paper, k.ink, say(.Next)) }
+    v.key(.Enter, ui.Mods {}, say(.Next))
+}
+
+priv fn permission(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    place(mut v, "text", 56.0, 120.0, 430.0, 14.0) { mut v =>
+        heading(k, mut v, "macOS asks for one permission", 32.0)
+        words(k, mut v, "why", "Accessibility lets Chouse change how scrolling works and press keys for you. Without it, nothing here can happen.", 15.0, k.dim)
+        words(k, mut v, "net", "Chouse itself can't go online: it's built without network access.", 15.0, k.dim)
+        // Asked for, so System Settings is in front.
+        if !t.notice.is_empty() {
+            v.row("here", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                stamp(k, mut v, "stamp", "THERE", 12.0, k.ink, k.paper, 7)
+                words(k, mut v, "how", t.notice, 15.0, k.bone)
+            }
+        }
+    }
+    v.col("lock", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 560.0, top: 120.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.stack("drop", ui.Box { w: .Fixed { pt: 210.0 }, h: .Fixed { pt: 310.0 } }) { mut v =>
+            v.decorative()
+            drop(mut v, 105.0, 210.0, 92.0, 2.6, 11, k.raised)
+            v.col("icon", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 68.0, top: 172.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.system_symbol("lock", "lock.fill", 74.0, 56.0, 2, .Color { color: k.ink })
+            }
+        }
+    }
+    foot(mut v) { mut v =>
+        go(mut v, "open", "Open System Settings", k.ink, k.paper, say(.AllowMe))
+        words(k, mut v, "then", "Chouse carries on by itself once it's allowed.", 14.0, k.dim)
+    }
+}
+
+priv fn pause(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let name = t.old_name()
+    place(mut v, "text", 56.0, 120.0, 450.0, 14.0) { mut v =>
+        heading(k, mut v, "$name is working on this mouse too", 32.0)
+        words(k, mut v, "why", "Two apps on one mouse get in each other's way. Let's close $name while you try Chouse.", 15.0, k.dim)
+        words(k, mut v, "back", "Nothing is removed, and its settings are still there for the next step. If you leave the setup, Chouse opens it again.", 15.0, k.dim)
+        if !t.notice.is_empty() { words(k, mut v, "notice", t.notice, 15.0, k.bone) }
+    }
+    place(mut v, "art", 560.0, 110.0, 230.0, 0.0) { mut v => mouse(k, mut v, 340.0, PART_NONE) }
+    foot(mut v) { mut v =>
+        go(mut v, "close", "Close $name", k.ink, k.paper, say(.ClosePrevious))
+        link(k, mut v, "mine", "I'll do it myself", say(.Next))
+    }
+}
+
+priv fn meet(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let here = t.status.mouse
+    place(mut v, "art", 92.0, 66.0, 300.0, 0.0) { mut v => mouse(k, mut v, 430.0, if here { 0 } else { PART_NONE }) }
+    place(mut v, "text", 440.0, 140.0, 360.0, 14.0) { mut v =>
+        if !here {
+            heading(k, mut v, "Wake up your mouse", 32.0)
+            words(k, mut v, "why", "Chouse is looking for a Logitech mouse. Move yours, or turn it off and on again. This page changes when it shows up.", 15.0, k.dim)
+            words(k, mut v, "or", "You can set everything up without it, too.", 15.0, k.dim)
+        } else if t.rung.is_empty() {
+            heading(k, mut v, "Hold the button under your thumb", 32.0)
+            words(k, mut v, "how", "Keep it down, move towards an icon, and let go. Nothing will happen on your Mac yet.", 15.0, k.dim)
+            if t.too_short { stamp(k, mut v, "longer", "KEEP IT DOWN A LITTLE LONGER", 12.0, k.ink, k.paper, 8) }
+        } else {
+            stamp(k, mut v, "rung", chouse.upper(t.rung), 15.0, k.ink, k.paper, 5)
+            heading(k, mut v, "That's the ring. It opens wherever you are", 32.0)
+            words(k, mut v, "how", "Hold, move, let go. Let go in the middle and nothing happens. You decide what's on it.", 15.0, k.dim)
+        }
+    }
+    foot(mut v) { mut v =>
+        v.space()
+        if !t.rung.is_empty() { go(mut v, "next", "Make it mine", k.ink, k.paper, say(.Next)) }
+        else { link(k, mut v, "next", if here { "Go on without trying" } else { "Set up without it" }, say(.Next)) }
+    }
+}
+
+priv const ASKS: [(str, str); 3] = [
+    ("Apps you live in", "Figma, Zed, Slack"),
+    ("What you do over and over", "Jump between spaces, take screenshots, join calls"),
+    ("Anything else", "I'm left-handed, I hate double clicks"),
+]
+
+priv fn say_field(k: Look, t: Tour, i: u64, mut v: ui.View<Msg>) {
+    let (name, example) = ASKS[i]
+    v.col("ask$i", ui.Box { gap: 6.0 }) { mut v =>
+        caps(k, mut v, "name", name, k.dim)
+        let empty = t.said[i].is_empty()
+        let style = v.style(ui.Style {
+            pad: ui.Insets.xy(12.0, 8.0), radius: 5.0, bg: .Some(k.panel), border_w: 1.0, border: .Some(k.line)
+            color: .Some(if empty { k.dim } else { k.bone }), caret_ink: .Some(k.ink), font: ui.Font.sized(17.0, ui.FACE_REGULAR)
+            focus_for: v.scope_id().child("field")
+        })
+        // Empty, it shows its label.
+        v.field("field", example, t.said[i], ui.FieldSpec { h: .Fixed { pt: 40.0 }, style }) { move text => say(.Say { field: i, text }) }
+    }
+}
+
+priv fn old_count(t: Tour) -> str {
+    let n = t.old_changes().len()
+    "$n ${if n == 1 { "setting" } else { "settings" }}"
+}
+
+priv fn starts(s: State) -> str { if s.text == chouse.DEFAULT_CONFIG { "Start with Chouse's setup" } else { "Keep what I have" } }
+
+priv fn tell(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
+    let name = agent_name(t.agents[t.agent].kind)
+    let old = !t.old_changes().is_empty()
+    place(mut v, "text", 56.0, 62.0, 740.0, 10.0) { mut v =>
+        heading(k, mut v, "How do you use your Mac?", 32.0)
+        words(k, mut v, "why", "A few words are plenty. $name turns them into a setup, and you check it before anything changes.", 15.0, k.dim)
+    }
+    place(mut v, "asks", 56.0, 158.0, 748.0, 14.0) { mut v =>
+        for i in 0..FIELDS { say_field(k, t, i, mut v) }
+        v.row("with", ui.Box { gap: 14.0, align: .Center, h: .Fixed { pt: 36.0 } }) { mut v =>
+            if old {
+                words(k, mut v, "old", "Use my ${t.old_name()} setup too, ${old_count(t)}", 13.5, k.bone)
+                switch(k, mut v, "bring", "Use my old setup too", t.bring, say(.Bring(!t.bring)))
+            }
+            v.space()
+            if t.agents.len() > 1 {
+                for i in 0..t.agents.len() {
+                    let here = i == t.agent
+                    let style = v.style(ui.Style {
+                        pad: ui.Insets.xy(12.0, 7.0), radius: 3.0, font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
+                        bg: .Some(if here { k.ink } else { k.panel }), hover_bg: .Some(if here { k.ink } else { k.raised })
+                        color: .Some(if here { k.paper } else { k.bone })
+                    })
+                    let title = agent_name(t.agents[i].kind)
+                    v.button_box(title, title, .Hug, .Hug, style, say(.UseAgent(i)))
+                    v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                }
+            }
+        }
+        words(k, mut v, "account", if t.notice.is_empty() { "$name runs with your own account, without tools, and only sends back a proposal." } else { t.notice }, 13.0, if t.notice.is_empty() { k.dim } else { k.bone })
+    }
+    foot(mut v) { mut v =>
+        go(mut v, "ask", "Ask $name", k.ink, k.paper, say(.Ask))
+        v.space()
+        if old { link(k, mut v, "old", "Just bring my old setup", say(.UseOld)) }
+        link(k, mut v, "default", starts(s), say(.UseChouse))
+    }
+}
+
+/// No AI program on this Mac: any chat will do, by copying and pasting.
+priv fn tell_by_hand(k: Look, s: State, t: Tour, mut v: ui.View<Msg>) {
+    let old = !t.old_changes().is_empty()
+    place(mut v, "text", 56.0, 62.0, 740.0, 10.0) { mut v =>
+        heading(k, mut v, if old { "Bring your setup, or start fresh" } else { "Start with a good setup" }, 32.0)
+        words(k, mut v, "why", if old { "Chouse can read ${t.old_name()}: ${old_count(t)} it understands." } else { "Spaces and Mission Control under your thumb, and a ring with eight shortcuts." }, 15.0, k.dim)
+    }
+    place(mut v, "chat", 56.0, 160.0, 748.0, 12.0) { mut v =>
+        caps(k, mut v, "title", "Or ask an AI chat", k.ink)
+        for i in 0..2 { say_field(k, t, i, mut v) }
+        words(k, mut v, "how", "Copy the request, send it to the AI you use, then copy its answer and come back here.", 13.5, k.dim)
+        v.row("do", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            button(k, mut v, "copy", "Copy the request", say(.CopyRequest))
+            button(k, mut v, "paste", "Read the copied answer", say(.PasteAnswer))
+            words(k, mut v, "notice", t.notice, 13.0, k.bone)
+        }
+    }
+    foot(mut v) { mut v =>
+        if old {
+            go(mut v, "old", "Bring my ${t.old_name()} setup", k.ink, k.paper, say(.UseOld))
+            link(k, mut v, "default", starts(s), say(.UseChouse))
+        } else { go(mut v, "default", starts(s), k.ink, k.paper, say(.UseChouse)) }
+    }
+}
+
+priv fn think(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let kind = t.agents[t.agent].kind
+    let name = agent_name(kind)
+    if !t.problem.is_empty() {
+        place(mut v, "text", 56.0, 130.0, 600.0, 14.0) { mut v =>
+            heading(k, mut v, "$name didn't answer", 32.0)
+            words(k, mut v, "why", short(t.problem, 260), 15.0, k.bone)
+            words(k, mut v, "how", "If you aren't signed in, run ${agent_program(kind)} once in the terminal, then try again. What you wrote is still here.", 15.0, k.dim)
+            if !t.notice.is_empty() { words(k, mut v, "notice", t.notice, 13.0, k.bone) }
+        }
+        foot(mut v) { mut v =>
+            go(mut v, "again", "Try again", k.ink, k.paper, say(.Ask))
+            link(k, mut v, "copy", "Copy the request for another AI", say(.CopyRequest))
+            link(k, mut v, "paste", "Read the copied answer", say(.PasteAnswer))
+            v.space()
+            link(k, mut v, "back", "Back", say(.Stop))
+        }
+        return
+    }
+    if !t.question.is_empty() && t.reply.is_empty() {
+        place(mut v, "text", 56.0, 104.0, 640.0, 8.0) { mut v =>
+            words(k, mut v, "from", "One question from $name", 15.0, k.dim)
+            heading(k, mut v, t.question, 28.0)
+        }
+        place(mut v, "options", 56.0, 270.0, 560.0, 10.0) { mut v =>
+            for i in 0..t.options.len() {
+                let style = v.style(ui.Style {
+                    pad: ui.Insets.xy(18.0, 14.0), radius: 5.0, bg: .Some(k.paper), hover_bg: .Some(k.panel)
+                    border_w: 1.0, border: .Some(k.line), hover_border: .Some(k.ink), color: .Some(k.bone), font: ui.Font.sized(15.0, ui.FACE_REGULAR)
+                })
+                v.button_box("option$i", t.options[i], .Fill, .Hug, style, say(.Reply(t.options[i].clone())))
+            }
+        }
+        foot(mut v) { mut v => link(k, mut v, "any", "You choose", say(.Reply("You choose."))) }
+        return
+    }
+    let bring = t.bring && !t.old_changes().is_empty()
+    let steps: Vec<str> = ["Reading what you wrote"]
+    if bring { steps.push("Reading your ${t.old_name()} setup, ${old_count(t)}") }
+    steps.push("Matching it to 5 buttons, 7 gestures and 12 slots")
+    steps.push("Waiting for the answer")
+    place(mut v, "text", 56.0, 120.0, 560.0, 12.0) { mut v =>
+        heading(k, mut v, "$name is thinking it over", 32.0)
+        for i in 0..steps.len() {
+            if t.beats < i * 4 { break }
+            let style = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MONO), color: .Some(if t.beats < (i + 1) * 4 { k.bone } else { k.dim }), fade_enter: true })
+            v.text_box("line$i", steps[i], .Fill, .Hug, style)
+        }
+    }
+    // The drop fills up, and never quite does until the answer is here.
+    let full = v.spring("full", 1.0 - 8.0 / (8.0 + t.beats.to_f32()), ui.motion.DRIFT)
+    v.col("drop", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 640.0, top: 150.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.stack("in", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 180.0 } }) { mut v =>
+            v.decorative()
+            drop(mut v, 60.0, 115.0, 52.0, 2.0, 11, k.raised)
+            drop(mut v, 60.0, 115.0 + 40.0 * (1.0 - full.to_f64()), 52.0 * full.to_f64(), 2.0, 11, k.ink)
+        }
+    }
+    foot(mut v) { mut v => link(k, mut v, "stop", "Stop and change what I wrote", say(.Stop)) }
+}
+
+priv fn review(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let list = v.scope_id().child("rows").child("in").child("list")
+    let lit = PART_NONE
+    for i in 0..t.rows.len() { if v.hover_within(list.index(i)) { lit = t.rows[i].part } }
+    place(mut v, "art", 40.0, 150.0, 220.0, 0.0) { mut v => mouse(k, mut v, 330.0, lit) }
+    place(mut v, "text", 290.0, 58.0, 500.0, 6.0) { mut v =>
+        heading(k, mut v, match t.source { .Ai | .Pasted => "Here's what it came up with", .Old => "Here's what comes along", .Chouse => "Here's where you start" }, 27.0)
+        words(k, mut v, "why", if t.why.is_empty() { "Turn off what you don't want. Nothing has changed yet." } else { short(t.why, 170) }, 14.0, k.dim)
+        if !t.notice.is_empty() { words(k, mut v, "notice", t.notice, 13.0, k.bone) }
+    }
+    place(mut v, "rows", 278.0, 150.0, 540.0, 8.0) { mut v =>
+        v.scroll("list", ui.Box { h: .Fixed { pt: if t.lost.is_empty() { 360.0 } else { 318.0 } }, gap: 2.0 }) { mut v =>
+            for i in 0..t.rows.len() { review_row(k, t.rows[i], i, mut v) }
+        }
+        // In line with the rows.
+        if !t.lost.is_empty() {
+            v.row("lost", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                words(k, mut v, "text", short("Can't come along: ${std.text.join(t.lost, ", ")}.", 170), 12.5, k.dim)
+            }
+        }
+    }
+    foot(mut v) { mut v =>
+        go(mut v, "use", "Use this setup", k.ink, k.paper, say(.Accept))
+        v.space()
+        link(k, mut v, "wrong", if t.source is .Ai | .Pasted { "Tell it what's wrong" } else { "Go back" }, say(.Rethink))
+    }
+}
+
+priv fn review_row(k: Look, r: Row, i: u64, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style { pad: ui.Insets.xy(12.0, 6.0), radius: 5.0, hover_bg: .Some(k.panel), bg: .Some(k.paper) })
+    v.row_ix(i, ui.Box { gap: 12.0, align: .Center, min_h: 34.0, style }) { mut v =>
+        let faded = v.style(ui.Style { opacity: if r.chosen { 1.0 } else { 0.45 } })
+        v.row("what", ui.Box { gap: 12.0, align: .Center, style: faded }) { mut v =>
+            let mono = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MONO), color: .Some(k.dim) })
+            v.text_box("key", r.what, .Fixed { pt: 138.0 }, .Hug, mono)
+            v.system_symbol("icon", r.icon, 20.0, 14.0, 1, .Color { color: k.ink })
+            words(k, mut v, "value", short(r.value, 60), 14.0, k.bone)
+            let from = v.style(ui.Style { font: ui.Font.aligned(12.0, ui.FACE_REGULAR, .Right), color: .Some(k.dim) })
+            v.text_box("from", r.from, .Fixed { pt: 104.0 }, .Hug, from)
+        }
+        switch(k, mut v, "switch", "${r.what}: ${r.value}", r.chosen, say(.Switch(i)))
+    }
+}
+
+/// The first ones; all of them are in the settings.
+priv const TOUR_INKS: u64 = 5
+
+priv fn ink(k: Look, s: State, mut v: ui.View<Msg>) {
+    place(mut v, "ring", 60.0, 120.0, 340.0, 0.0) { mut v => ring_preview(k, s, mut v) }
+    place(mut v, "text", 456.0, 96.0, 340.0, 8.0) { mut v =>
+        heading(k, mut v, "Pick your ink", 32.0)
+        words(k, mut v, "why", "For the ring and this window.", 15.0, k.dim)
+    }
+    let name = "these colours"
+    place(mut v, "inks", 444.0, 196.0, 340.0, 2.0) { mut v =>
+        for i in 0..TOUR_INKS {
+            let here = has_ink(s, i)
+            let style = v.style(ui.Style { pad: ui.Insets.xy(12.0, 7.0), radius: 5.0, bg: .Some(if here { k.raised } else { k.paper }), hover_bg: .Some(if here { k.raised } else { k.panel }) })
+            v.row_ix(i, ui.Box { gap: 16.0, align: .Center, style }) { mut v =>
+                v.on_click(say(.Colours(i)))
+                v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                v.stack("blot", ui.Box { w: .Fixed { pt: 42.0 }, h: .Fixed { pt: 42.0 } }) { mut v =>
+                    v.decorative()
+                    let zero = chouse.Point { x: 0.0, y: 0.0 }
+                    let at = chouse.Point { x: 21.0, y: 21.0 }
+                    let paper = if parse_color(INKS[i][1]) is .Some(c) { rgb(c) } else { k.paper }
+                    let blot = if parse_color(INKS[i][0]) is .Some(c) { rgb(c) } else { k.ink }
+                    fill(mut v, chouse.inked(chouse.circle(zero, 20.0), 1.6, i + 4), zero, at, 1.0, k.dim)
+                    fill(mut v, chouse.inked(chouse.circle(zero, 19.0), 1.6, i + 4), zero, at, 1.0, paper)
+                    drop(mut v, 21.0, 24.0, 8.0, 0.6, 2, blot)
+                }
+                words(k, mut v, "name", INK_NAMES[i], 15.0, k.bone)
+            }
+        }
+    }
+    for i in 0..INKS.len() { if has_ink(s, i) { name = INK_NAMES[i].clone() } }
+    foot(mut v) { mut v =>
+        v.space()
+        go(mut v, "use", "Use $name", k.ink, k.paper, say(.Next))
+    }
+}
+
+priv fn has_ink(s: State, i: u64) -> bool { s.colors[0] == INKS[i][0] && s.colors[1] == INKS[i][1] && s.colors[2] == INKS[i][2] }
+
+priv fn try_it(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let all = t.swiped && t.ringed && t.scrolled
+    place(mut v, "art", 92.0, 66.0, 300.0, 0.0) { mut v => mouse(k, mut v, 430.0, 0) }
+    place(mut v, "text", 440.0, 100.0, 370.0, 20.0) { mut v =>
+        heading(k, mut v, if all { "You've got it" } else { "Try it for real" }, 32.0)
+        move_row(k, mut v, "swipe", "Swipe with your thumb", "Hold the thumb button and flick left or right.", t.swiped, 9)
+        move_row(k, mut v, "ring", "Open the ring", "Hold it still, then move towards an icon.", t.ringed, 10)
+        move_row(k, mut v, "scroll", "Scroll", "Turn the wheel over this window.", t.scrolled, 11)
+        words(k, mut v, "safe", if t.status.mouse { "Your gestures are only counted here: nothing happens on your Mac yet." } else { "Chouse can't see your mouse yet. Move it, or turn it off and on again." }, 13.0, k.dim)
+    }
+    foot(mut v) { mut v =>
+        link(k, mut v, "wrong", "Something feels wrong", say(.Rethink))
+        v.space()
+        if all { go(mut v, "right", "It feels right", k.ink, k.paper, say(.Next)) } else { link(k, mut v, "skip", "Skip the test", say(.Next)) }
+    }
+}
+
+priv fn move_row(k: Look, mut v: ui.View<Msg>, key: str, title: str, how: str, did: bool, seed: u64) {
+    let wet = v.spring("$key-wet", if did { 1.0 } else { 0.0 }, ui.motion.POP).to_f64()
+    v.row(key, ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        v.stack("drop", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 42.0 } }) { mut v =>
+            v.describe(0, if did { "Done" } else { "To do" })
+            drop(mut v, 14.0, 27.0, 12.0, 1.0, seed, k.line)
+            if wet > 0.02 { drop(mut v, 14.0, 27.0, 12.5 * wet, 1.0, seed, k.ink) }
+        }
+        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+            words(k, mut v, "title", title, 16.0, k.bone)
+            words(k, mut v, "how", how, 13.5, k.dim)
+        }
+    }
+}
+
+priv fn goodbye(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let .Some(o) = t.old else { return }
+    place(mut v, "text", 56.0, 88.0, 640.0, 12.0) { mut v =>
+        heading(k, mut v, if o.guarded { "Keep ${o.name} for your other devices?" } else { "You don't need ${o.name} any more" }, 32.0)
+        words(k, mut v, "why", if o.guarded {
+            "If it also runs a keyboard or a webcam, keep it: closed, it leaves the mouse to Chouse. If you don't need it, drag it to the Trash from the Finder, which will ask for your password."
+        } else { "Chouse does its job now. It goes to the Trash with its own files, and stays there until you empty it." }, 15.0, k.dim)
+    }
+    place(mut v, "files", 56.0, 262.0, 700.0, 6.0) { mut v =>
+        caps(k, mut v, "title", if o.guarded { "It lives here" } else { "What goes to the Trash" }, k.dim)
+        for i in 0..o.files.len() {
+            let mono = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_MONO), color: .Some(k.bone) })
+            v.text_box("file$i", o.files[i], .Fill, .Hug, mono)
+        }
+        if o.setup is .Some(_) { words(k, mut v, "copy", "A copy of your old settings stays in ~/.config/chouse/backup.", 13.0, k.dim) }
+        if !o.from_homebrew.is_empty() { words(k, mut v, "brew", "Homebrew will still list it: brew uninstall --cask ${o.from_homebrew} tells it too.", 13.0, k.dim) }
+        if !t.notice.is_empty() { words(k, mut v, "notice", t.notice, 14.0, k.bone) }
+    }
+    foot(mut v) { mut v =>
+        if o.guarded {
+            go(mut v, "keep", "Keep it closed", k.ink, k.paper, say(.Keep))
+            link(k, mut v, "trash", "Show it in the Finder", say(.Trash))
+        } else {
+            go(mut v, "trash", "Move it to the Trash", k.ink, k.paper, say(.Trash))
+            link(k, mut v, "keep", "Keep it, but closed", say(.Keep))
+        }
+    }
+}
+
+priv fn done(k: Look, t: Tour, mut v: ui.View<Msg>) {
+    let ai = if t.agents.is_empty() { "" } else { agent_name(t.agents[t.agent].kind) }
+    let name = t.old_name()
+    place(mut v, "text", 56.0, 110.0, 600.0, 16.0) { mut v =>
+        heading(k, mut v, "That's it. Chouse gets out of the way now", 38.0)
+        words(k, mut v, "how", "It starts with your Mac and sleeps until you touch the mouse. Click the drop in the menu bar to change anything${if ai.is_empty() { "." } else { ", or just ask $ai: \"add Slack to my ring.\"" }}", 15.0, k.dim)
+        let fate = match t.fate {
+            .Undecided => ""
+            .Closed => "$name is closed. If it opens again at login, turn it off in System Settings, General, Login Items."
+            .Trashed => "$name is in the Trash. Empty it when you're sure."
+            .Reopened => "$name is open again. Close it before you use Chouse, or both will act on the mouse."
+        }
+        if !fate.is_empty() { words(k, mut v, "fate", fate, 15.0, k.dim) }
+        if !t.status.allowed { words(k, mut v, "permission", "Chouse still needs Accessibility, in System Settings, Privacy & Security.", 15.0, k.bone) }
+        if !ai.is_empty() {
+            v.row("skill", ui.Box { gap: 14.0, align: .Center, w: .Fixed { pt: 440.0 }, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                words(k, mut v, "name", "Let $ai change Chouse from now on", 14.0, k.bone)
+                switch(k, mut v, "switch", "Let $ai change Chouse", t.skill, say(.Skill(!t.skill)))
+            }
+        }
+    }
+    foot(mut v) { mut v =>
+        go(mut v, "close", "Close the window", k.ink, k.paper, say(.Finish { settings: false }))
+        link(k, mut v, "settings", "Open Settings", say(.Finish { settings: true }))
+    }
+}

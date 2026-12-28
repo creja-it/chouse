@@ -55,6 +55,11 @@ pub fn keys_title(k: KeyCombo) -> str {
         "comma" => ","
         "period" => "."
         "slash" => "/"
+        "bracket_left" => "["
+        "bracket_right" => "]"
+        "semicolon" => ";"
+        "quote" => "'"
+        "backslash" => "\\"
         _ => upper(name)
     }
     s.push(sign)

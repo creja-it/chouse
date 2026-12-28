@@ -9,26 +9,33 @@ pub fn main() -> u8 {
         let config = try { chouse.parse_config("")? } catch { chouse.ConfigError { .. } => return 1 }
         let s = State { config }
         s.read(path)
+        if chouse.has_note(chouse.PENDING) { s.tour = .Some(new_tour()) } else { chouse.end_setup() }
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         let spec = ui.app.WindowSpec {
             kind: .Standard { initial_size: ui.app.Size { w: 860.0, h: 600.0 }, min: .Some(ui.app.Size { w: 820.0, h: 590.0 }) }
             capacity: 512
         }
+        let raised = false
         while r.next(
             mut s,
-            { _s, mut shell =>
-                shell.window_with(ui.app.MAIN, "Chouse Settings", spec)
+            { s, mut shell =>
+                shell.window_with(ui.app.MAIN, if s.tour is .Some(_) { "Welcome to Chouse" } else { "Chouse Settings" }, spec)
                 shell.on_change { info => .Focused(info.focused) }
             },
             { _w, s, mut v => draw(s, mut v) },
             { mut s, move msg, mut cmds => update(mut s, path, msg, mut cmds) },
-        ) {}
+        ) {
+            // The window is there: the curtain can go up.
+            if !raised && s.tour is .Some(_) { let _ = r.send(mut s, ui.app.MAIN, .Tour(.Beat(0)), { mut s, move msg, mut cmds => update(mut s, path, msg, mut cmds) }) }
+            raised = true
+        }
+        leave_tour(s)
         0
     }
 }
 
-priv fn State.read(mut s: State, path: str) needs { std.sys.Fs } {
+pub fn State.read(mut s: State, path: str) needs { std.sys.Fs } {
     try { s.take_in(chouse.load_text(path)?) } catch {
         std.sys.IoError { .. } | std.Malformed { .. } => s.broken = .Some("Can't read $path")
     }
@@ -51,6 +58,7 @@ priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs 
         .Draft(text) => if s.picker is .Some(p) { s.picker = .Some(Picker { target: p.target, tool: p.tool, draft: text.clone() }) }
         .Close => s.picker = .None
         .Focused(on) => if on { s.read(path) }
+        .Tour(m) => tour_update(mut s, path, m, mut cmds)
         .OpenFile => run("/usr/bin/open", ["-t", path.clone()])
         .ChooseApp(app) => {
             let lines = if s.picker is .Some(p) { p.target is .AppLines } else { false }
@@ -67,7 +75,7 @@ priv fn update(mut s: State, path: str, msg: Msg, mut cmds: ui.Cmds<Msg>) needs 
     }
 }
 
-priv fn State.write(mut s: State, path: str) needs { std.sys.Fs } {
+pub fn State.write(mut s: State, path: str) needs { std.sys.Fs } {
     try { chouse.save_text(path, s.text)? } catch { std.sys.IoError { .. } => s.notice = "Can't write $path" }
 }
 

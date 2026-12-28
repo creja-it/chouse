@@ -41,6 +41,7 @@ pub enum Msg {
     Colors(u64)
     Focused(bool)
     OpenFile
+    Tour(TourMsg)
 }
 
 pub struct State {
@@ -59,16 +60,22 @@ pub struct State {
     pub colors: Vec<str> = ["", "", ""]
     /// Paths of the installed apps, sorted by name.
     pub apps: Vec<str> = []
+    /// The first run, while it lasts.
+    pub tour: Option<Tour> = .None
 }
 
 pub const COLORS: [str; 3] = ["accent", "background", "icons"]
 /// Accent, background, icons.
-pub const INKS: [[str; 3]; 4] = [
+pub const INKS: [[str; 3]; 7] = [
     ["#DC1F3A", "#0A0A0A", "#F2F2F2"],
     ["#1F4FD1", "#FFFDF2", "#111827"],
+    ["#F0702A", "#1C0F14", "#F6E9E4"],
+    ["#F2F2F2", "#243B63", "#DCE4F2"],
+    ["#9C2B12", "#F0B9A8", "#2B0F08"],
     ["#F2B705", "#1C1917", "#F5F0E6"],
     ["#0F766E", "#F1F5F0", "#1C2B2A"],
 ]
+pub const INK_NAMES: [str; 7] = ["Blood", "Blueprint", "Iodine", "Chalk", "Rust proof", "Marigold", "Verdigris"]
 
 pub fn gesture_action(b: chouse.Button, gesture: u64) -> chouse.Action {
     match gesture {

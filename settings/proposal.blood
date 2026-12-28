@@ -1,0 +1,130 @@
+/// A setup before it's accepted: one row for each thing that would change, with its own switch. Pure.
+namespace chouse.settings
+
+pub struct Row {
+    /// `Thumb, left`.
+    pub what: str
+    pub icon: str
+    pub value: str
+    /// The part of the mouse it's about, as in `mouse_art`.
+    pub part: u64
+    /// Whose idea it was.
+    pub from: str
+    pub on: chouse.Change
+    /// What switching it off means; `.None` leaves the file alone.
+    pub off: Option<chouse.Change> = .None
+    pub chosen: bool = true
+}
+
+pub const PART_WHEEL: u64 = 2
+pub const PART_BODY: u64 = 5
+pub const PART_NONE: u64 = 9
+
+priv const GESTURE_WORDS: [str; 7] = ["press", "left", "right", "up", "down", "hold", "double click"]
+
+/// `.None` for a key that doesn't exist, or a value it can't take.
+pub fn describe(text: str, change: chouse.Change, from: str) -> Option<Row> {
+    if !fits(text, [change.clone()]) { return .None }
+    let row = Row { what: change.key.clone(), icon: "slider.horizontal.3", value: "", part: PART_NONE, from: from.clone(), on: change.clone() }
+    match change.to {
+        .Slots(slots) => {
+            row.what = "In the ring"
+            row.icon = "circle.grid.cross"
+            row.value = slot_names(slots)
+            row.part = 0
+            for s in slots { if s.action is .Shell(_) { row.chosen = false } }
+            return .Some(row)
+        }
+        .Unset => row.value = "Back to normal"
+        .Typed(v) => row.value = v.clone()
+    }
+    if change.key.starts_with("buttons.") {
+        let words = change.key.split(".")
+        for b in 0..5 { if words.len() > 1 && chouse.BUTTON_NAMES[b] == words[1] { row.part = b; row.what = BUTTON_TITLES[b].clone() } }
+        for g in 0..7 { if words.len() > 2 && chouse.GESTURES[g] == words[2] { row.what.push(", ${GESTURE_WORDS[g]}") } }
+        if change.to is .Typed(v) && chouse.parse_action(v) is .Some(a) {
+            row.value = chouse.action_title(a)
+            row.icon = chouse.action_icon(a)
+            // Nothing runs in a shell unless someone says so.
+            if a is .Shell(_) { row.chosen = false; row.value = "Runs: ${row.value}" }
+        }
+        return .Some(row)
+    }
+    let reversed = if row.value == "true" { "Reversed" } else { "Like macOS" }
+    match change.key {
+        "scroll.mouse.reverse_vertical" => { row.what = "Mouse scrolling"; row.value = reversed; row.part = PART_WHEEL }
+        "scroll.mouse.reverse_horizontal" => { row.what = "Thumb wheel"; row.value = reversed; row.part = PART_BODY }
+        "scroll.mouse.lines" => { row.what = "Lines per notch"; row.part = PART_WHEEL; if row.value == "0" { row.value = "Like macOS" } }
+        "scroll.mouse.horizontal_speed" => { row.what = "Thumb wheel speed"; row.part = PART_BODY }
+        "scroll.trackpad.reverse_vertical" => { row.what = "Trackpad"; row.value = reversed }
+        "scroll.trackpad.reverse_horizontal" => { row.what = "Trackpad, sideways"; row.value = reversed }
+        "scroll.trackpad.speed" => row.what = "Trackpad speed"
+        "mouse.dpi" => { row.what = "Pointer speed"; row.icon = "gauge.with.needle"; row.value = if row.value == "keep" { "As it is" } else { "${row.value} DPI" }; row.part = PART_BODY }
+        "mouse.smart_shift" => { row.what = "Wheel"; row.part = PART_WHEEL; row.value = match row.value { "ratchet" => "Notched", "keep" => "As it is", _ => "Spins free when flicked" } }
+        "gestures.hold_ms" => { row.what = "Long press"; row.value = "${row.value} ms" }
+        "gestures.double_tap_ms" => { row.what = "Double click"; row.value = "${row.value} ms" }
+        "gestures.threshold" => row.what = "Swipe length"
+        "app.menu_bar" => { row.what = "Menu bar icon"; row.value = if row.value == "true" { "Shown" } else { "Hidden" } }
+        _ => if change.key.starts_with(chouse.APPS) {
+            let app = change.key.replace(chouse.APPS, "").replace("\"", "")
+            row.what = "Lines per notch"
+            row.value = "${row.value} in $app"
+        }
+    }
+    if change.key.starts_with("scroll.") { row.icon = "arrow.up.arrow.down" }
+    .Some(row)
+}
+
+/// `Figma, Zed, Copy and 5 more`.
+priv fn slot_names(slots: Vec<chouse.Slot>) -> str {
+    let s = ""
+    for i in 0..std.num.min(slots.len(), 3) { s.push(if i == 0 { slots[i].label } else { ", ${slots[i].label}" }) }
+    if slots.len() > 3 { s.push(" and ${slots.len() - 3} more") }
+    s
+}
+
+pub fn fits(text: str, changes: Vec<chouse.Change>) -> bool {
+    try { let _ = chouse.change_settings(text, changes)?; true } catch { chouse.ConfigError { .. } => false }
+}
+
+/// The rows of `changes`. What Chouse can't take goes to `lost` instead of spoiling the rest.
+pub fn propose(text: str, changes: Vec<chouse.Change>, from: str, mut lost: Vec<str>) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for c in changes {
+        if describe(text, c, from) is .Some(r) { rows.push(r) } else { lost.push(c.key.clone()) }
+    }
+    rows
+}
+
+/// The rows of what `c` already does, where switching one off undoes it.
+pub fn propose_current(text: str, c: chouse.Config, from: str) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for b in 0..5 {
+        let .Some(button) = c.buttons[b] else { continue }
+        for g in [5u64, 0, 1, 2, 3, 4, 6] {
+            let action = gesture_action(button, g)
+            if action is .Nothing { continue }
+            let key = "buttons.${chouse.BUTTON_NAMES[b]}.${chouse.GESTURES[g]}"
+            if describe(text, chouse.Change { key: key.clone(), to: .Typed(chouse.action_text(action)) }, from) is .Some(r) {
+                r.off = .Some(chouse.Change { key, to: .Typed("none") })
+                r.chosen = true
+                rows.push(r)
+            }
+        }
+    }
+    let key = "scroll.mouse.reverse_vertical"
+    if c.mouse.reverse_vertical && describe(text, chouse.Change { key: key.clone(), to: .Typed("true") }, from) is .Some(r) {
+        r.off = .Some(chouse.Change { key: key.clone(), to: .Typed("false") })
+        rows.push(r)
+    }
+    rows
+}
+
+/// What the switches add up to.
+pub fn accepted(rows: Vec<Row>) -> Vec<chouse.Change> {
+    let all: Vec<chouse.Change> = []
+    for r in rows {
+        if r.chosen { all.push(r.on.clone()) } else if r.off is .Some(c) { all.push(c.clone()) }
+    }
+    all
+}

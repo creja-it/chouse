@@ -36,6 +36,9 @@ priv fn preview_ring() -> u8 needs { System, std.Unsafe, Mac } {
     0
 }
 
+/// Programs that act on the same mouse.
+pub const RIVALS: [str; 5] = ["Mouser", "LinearMouse", "logioptionsplus_agent", "BetterMouse", "Mos"]
+
 priv fn doctor(r: Reply, args: Vec<str>) -> u8 needs { System, std.Unsafe, Mac } {
     if !args.is_empty() { return r.fail_with(MISUSED, "usage: chouse doctor [--json]") }
     let running = is_claimed(RUNNING)
@@ -48,11 +51,8 @@ priv fn doctor(r: Reply, args: Vec<str>) -> u8 needs { System, std.Unsafe, Mac }
         std.sys.IoError { .. } | std.Malformed { .. } => { why = "can't read it"; .None }
     }
     let conflicts: Vec<str> = []
-    for name in ["Mouser", "LinearMouse", "logioptionsplus_agent", "BetterMouse", "Mos"] {
-        let cmd = std.sys.command("/usr/bin/pgrep")
-        cmd.args = ["-x", name.clone()]
-        let found = try { let _ = std.sys.Process.run(cmd)?; true } catch { std.sys.Nonzero { .. } | std.sys.IoError { .. } => false }
-        if found { conflicts.push(name.clone()) }
+    for name in RIVALS {
+        if is_running(name) { conflicts.push(name.clone()) }
     }
     let ready = false
     let count: u64 = 0

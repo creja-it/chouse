@@ -5,6 +5,9 @@ What changes for people who use Chouse. The format follows
 
 ## Unreleased
 
+- A first run worth the name. Opening Chouse for the first time explains the permission, shows the action ring on your own mouse, and builds a setup from a few words about how you work, with Claude Code or Codex if you have one of them, or any AI chat by copy and paste. Nothing changes until you accept it, one row at a time.
+- Coming from another app: the setup reads Mouser and LinearMouse settings, closes the app that shares your mouse while you try Chouse, and offers to move it to the Trash at the end, with a copy of its settings kept. Logi Options+ is closed and shown in the Finder; its settings can't be read.
+- The settings window follows the colors of your ring, there are two more inks, and "Set up again" is under Mouse.
 - Double tap: every button takes one more action, `double_tap`, also in the settings window. Where it's set, a single tap waits `gestures.double_tap_ms` (250) before acting.
 
 ## 0.2.0 - 2026-12-28

@@ -1,0 +1,32 @@
+/// What the agent tells the window while Chouse is being set up, as one line of text. Pure.
+namespace chouse
+
+@derive(Eq, Show)
+pub struct SetupStatus {
+    /// macOS lets Chouse act.
+    pub allowed: bool = false
+    /// A mouse answered.
+    pub mouse: bool = false
+    /// How many gestures were practised so far: the same one twice still counts.
+    pub seen: u64 = 0
+    /// The last one: a name from `GESTURES`, or `ring 3` for a slot.
+    pub gesture: str = ""
+}
+
+pub fn status_text(s: SetupStatus) -> str { "${s.allowed} ${s.mouse} ${s.seen} ${s.gesture}\n" }
+
+/// `.None` for anything `status_text` didn't write.
+pub fn parse_status(text: str) -> Option<SetupStatus> {
+    let words = text.trim().split(" ")
+    if words.len() < 3 { return .None }
+    let .Some(seen) = (try std.num.parse_u64(words[2])).ok() else { return .None }
+    let gesture = ""
+    for i in 3..words.len() { gesture.push(if i == 3 { words[i] } else { " ${words[i]}" }) }
+    .Some(SetupStatus { allowed: words[0] == "true", mouse: words[1] == "true", seen, gesture })
+}
+
+/// The slot a practised gesture chose in the ring.
+pub fn practised_slot(gesture: str) -> Option<u64> {
+    if !gesture.starts_with("ring ") { return .None }
+    (try std.num.parse_u64(gesture[5..])).ok()
+}
