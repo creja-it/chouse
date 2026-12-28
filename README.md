@@ -103,7 +103,7 @@ up = "key:cmd+t"
 
 [[ring.slot]]            # 2 to 12, clockwise from the top
 label = "Notes"
-icon = "app"             # the app's own icon, or any SF Symbol
+icon = "app"             # the app in ink, "app.native" for the Finder's picture, or any SF Symbol
 action = "app:Notes"
 ```
 
@@ -178,4 +178,4 @@ Reports from other mice and receivers are the most useful thing you can send.
 ## License
 
 Made by [Lucio Cocorullo](https://github.com/luciococorullo) at [Creja](https://creja.it).
-[MIT licensed](LICENSE). Not affiliated with Logitech.
+[MIT licensed](LICENSE). Not affiliated with Logitech. The icons come from Blood Icons, Lucide and Simple Icons: see [THIRD_PARTY.md](THIRD_PARTY.md).

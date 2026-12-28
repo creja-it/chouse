@@ -1,0 +1,47 @@
+namespace chouse
+
+test "symbols and their variants find a drawing" {
+    assert symbol_art("doc.on.doc") == "copy" && symbol_art("doc.on.doc.fill") == "copy"
+    assert symbol_art("play.circle.fill") == "play" && symbol_art("xmark.circle") == "x"
+    assert symbol_art("no.such.symbol") == "" && symbol_art("") == ""
+}
+
+test "apps are known by the start of their name, or by a letter" {
+    assert app_art("T3 Code (Nightly)") == "t3" && app_art("discord") == "discord"
+    assert app_art("Google Chrome Canary") == "googlechrome" && app_art("Things3") == "list-checks"
+    // The longest name wins, and a word isn't cut.
+    assert app_art("Notion Calendar") == "calendar" && app_art("Notion") == "notion"
+    assert app_art("Arcade") == "letter-a" && app_art("Zedd") == "letter-z"
+    assert app_art("CleanShot X") == "letter-c" && app_art("7zip") == "letter-7" && app_art("日本") == "package"
+}
+
+test "a slot shows its app, its symbol, or what macOS has" {
+    let discord = Action.App("Discord")
+    assert slot_art("app", discord, "Discord") == "discord" && slot_art("app.native", discord, "Discord") == ""
+    assert slot_art("star", discord, "Discord") == "star" && action_art(Action.Media(7), "") == "volume-x"
+}
+
+test "every name in the tables has a drawing that holds together" {
+    let arts: Vec<str> = []
+    for table in [SYMBOL_ART, APP_ART] {
+        for line in table.split("\n") { if !line.is_empty() { arts.push(line[(line.find("=") ?? 0) + 1..].clone()) } }
+    }
+    let marks = "abcdefghijklmnopqrstuvwxyz0123456789"
+    for i in 0..marks.len() { arts.push("letter-${marks[i..i + 1]}") }
+    assert arts.len() > 250
+    for art in arts {
+        let .Some(shape) = icon_shape(art) else { assert art == "a drawing"; continue }
+        assert !shape.ink.is_empty() && !shape.blood.is_empty()
+        for part in [shape.ink, shape.blood] {
+            for ring in part {
+                assert ring.len() > 2
+                for p in ring { assert p.x > -4.0 && p.x < 28.0 && p.y > -4.0 && p.y < 28.0 }
+            }
+        }
+    }
+    assert icon_shape("nothing-like-it") is .None
+}
+
+test "every action has a drawing" {
+    for name in PLAIN_ACTIONS { assert !action_art(parse_action(name) ?? Action.App(""), "").is_empty() }
+}

@@ -63,7 +63,7 @@ With `--json` the reply is one object: `{"ok":true,...}` or `{"ok":false,"error"
 - With a `double_tap`, that button's single `tap` waits `gestures.double_tap_ms` before acting.
 - The ring opens from a button's `hold` or `double_tap` set to `ring`. If the user doesn't like long presses, use
   `double_tap` and set `hold` to `none`: it opens on the second press, without waiting.
-- Icons are SF Symbols names. An unknown one is refused. For an `app:` slot use `app`: it shows the app's own icon.
+- Icons are SF Symbols names. An unknown one is refused. For an `app:` slot use `app`: it draws the app in ink, or its first letter. `app.native` shows the picture the Finder has. Common symbols are drawn in ink too; the others come from macOS.
 - `chouse find "App Name" --json` tells whether an app is installed. Check before using it in `app:`.
 - An app's bundle id: `osascript -e 'id of app "Preview"'`.
 - To undo, note the values from step 1 before changing them and set them back.

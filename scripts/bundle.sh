@@ -9,7 +9,7 @@ blood pkg fetch
 app=dist/Chouse.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp assets/icon.icns scripts/login-agent.sh skills/chouse/SKILL.md "$app/Contents/Resources/"
+cp assets/icon.icns scripts/login-agent.sh skills/chouse/SKILL.md THIRD_PARTY.md "$app/Contents/Resources/"
 # For size: a quarter smaller, and nothing here is busy long enough to notice the difference in speed.
 blood build chouse.main --opt s -o "$app/Contents/MacOS/chouse"
 settings="$app/Contents/Applications/Chouse Settings.app"

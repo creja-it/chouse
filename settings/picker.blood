@@ -89,7 +89,7 @@ priv fn actions(k: Look, s: State, target: Target, mut v: ui.View<Msg>) {
                     v.row(names[i], ui.Box { h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style }) { mut v =>
                         v.on_click(.Choose(names[i].clone()))
                         v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
-                        v.system_symbol("icon", chouse.action_icon(a), 20.0, 14.0, 1, .Color { color: if here { k.paper } else { k.bone } })
+                        icon(mut v, chouse.action_art(a, ""), chouse.action_icon(a), "", 19.0, if here { k.paper } else { k.bone }, if here { .None } else { .Some(k.ink) })
                         words(k, mut v, "title", chouse.action_title(a), 13.0, if here { k.paper } else { k.bone })
                     }
                 }

@@ -39,6 +39,7 @@ in `src/core` does, and CI checks it.
 | `config`, `options` | The settings, the views other modules need, and pure in-place edits by key. |
 | `config_parser`, `default_config` | TOML to `Config`, and the file written on first run. |
 | `apps` | Which app a name stands for. |
+| `icons`, `icon_art` | Which drawing stands for a symbol or an app, and its outlines. `icon_art` and `settings/icon_tris` are generated: change `scripts/icons/list.txt` and run `scripts/icons/draw.ts`. |
 | `setup_status` | What the agent tells the setup window, as one line of text. |
 | `ink`, `geometry` | The hand-inked shapes of the ring. |
 | `deadline` | The earlier of two optional deadlines. |

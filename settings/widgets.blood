@@ -150,17 +150,52 @@ pub fn action_button(k: Look, mut v: ui.View<Msg>, key: str, about: str, a: chou
         v.describe(0, if about.is_empty() { chouse.action_title(a) } else { "${about}: ${chouse.action_title(a)}" })
         if !about.is_empty() { caps(k, mut v, "about", about, k.dim) }
         v.row("what", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            app_or_symbol(mut v, app, chouse.action_icon(a), 20.0, 15.0, if off { k.line } else { k.ink })
+            icon(mut v, chouse.action_art(a, app_name_of(a, app)), chouse.action_icon(a), "", 20.0, if off { k.line } else { k.bone }, if off { .None } else { .Some(k.ink) })
             let title = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(if off { k.dim } else { k.bone }), clip_children: true })
             v.text_box("title", short(if off { "—" } else { chouse.action_title(a) }, 18), .Fill, .Hug, title)
         }
     }
 }
 
-/// The app's own icon when `app` is a path, or else the symbol.
-pub fn app_or_symbol(mut v: ui.View<Msg>, app: str, symbol: str, box: f32, size: f32, color: ui.Color) {
-    if app.is_empty() { v.system_symbol("icon", symbol, box, size, 1, .Color { color }) }
-    else { v.icon("icon", app, ui.Size { w: box, h: box }, ui.IconSpec { kind: .File, tint: .Native {} }) }
+/// What the app an action opens is called; `path` is where it was found, if it was.
+pub fn app_name_of(a: chouse.Action, path: str) -> str {
+    if a is .App(name) { if path.is_empty() { name.clone() } else { chouse.app_title(path) } } else { "" }
+}
+
+/// The drawing called `art`; without one, the picture of the app at `picture`, or the symbol.
+/// With no `blood` it's all of one colour, as on a patch of ink.
+pub fn icon(mut v: ui.View<Msg>, art: str, symbol: str, picture: str, size: f32, color: ui.Color, blood: Option<ui.Color>) {
+    if chouse.icon_shape(art) is .Some(shape) {
+        v.stack("icon", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } }) { mut v =>
+            v.decorative()
+            let cuts = icon_triangles(art)
+            let half = cuts.find("|") ?? cuts.len()
+            let under = blood ?? color
+            if blood is .Some(_) || shape.dipped { cut(mut v, shape.blood, cuts[half + 1..], size, under) }
+            cut(mut v, shape.ink, cuts[..half], size, color)
+        }
+    } else if !picture.is_empty() {
+        v.icon("icon", picture, ui.Size { w: size, h: size }, ui.IconSpec { kind: .File, tint: .Native {} })
+    } else {
+        v.system_symbol("icon", symbol, size, size * 0.72, 1, .Color { color })
+    }
+}
+
+/// Fills outlines cut in triangles: three points in two digits each, then which sides are inside.
+priv fn cut(mut v: ui.View<Msg>, rings: Vec<Vec<chouse.Point>>, cuts: str, size: f32, color: ui.Color) {
+    let zoom = size.to_f64() / chouse.ICON_GRID
+    let points: Vec<(f32, f32)> = []
+    for ring in rings { for p in ring { points.push(((p.x * zoom).to_f32(), (p.y * zoom).to_f32())) } }
+    let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(cuts.len() / 7)
+    for i in 0..cuts.len() / 7 {
+        let a = points[chouse.two_digits(cuts, i * 7)]
+        let b = points[chouse.two_digits(cuts, i * 7 + 2)]
+        let c = points[chouse.two_digits(cuts, i * 7 + 4)]
+        // Bits 8, 16 and 32 keep the sides between two triangles sharp, so no seam shows.
+        let flags = chouse.digit(cuts.byte(i * 7 + 6)).to_u32() * 8
+        tris.push(ui.engine.tri_inst(a.0, a.1, b.0, b.1, c.0, c.1, color, color, color, 1.0, ui.engine.NO_CLIP, flags))
+    }
+    v.tris(tris)
 }
 
 /// `s` in at most `max` characters.

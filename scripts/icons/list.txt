@@ -1,0 +1,289 @@
+# What the ring and the settings can draw in ink. After a change, run draw.ts.
+#
+# symbol  <blood-icons name>  <SF Symbols names it stands for>
+symbol panels-top-left rectangle.3.group
+symbol app-window macwindow
+symbol app-window-mac macwindow.on.rectangle
+symbol dock menubar.dock.rectangle dock.rectangle
+symbol grid-3x3 square.grid.3x3 square.grid.2x2 circle.grid.3x3
+symbol square-arrow-left arrow.left.square
+symbol square-arrow-right arrow.right.square
+symbol camera camera.viewfinder camera
+symbol volume-1 speaker.minus speaker speaker.wave.1
+symbol volume-2 speaker.plus speaker.wave.2 speaker.wave.3
+symbol volume-x speaker.slash
+symbol play play
+symbol pause pause
+symbol step-forward playpause
+symbol skip-forward forward.end forward
+symbol skip-back backward.end backward
+symbol mouse computermouse
+symbol chevron-left chevron.backward chevron.left
+symbol chevron-right chevron.forward chevron.right
+symbol command command
+symbol option option
+symbol globe globe network
+symbol terminal terminal apple.terminal
+symbol circle-dashed circle.dashed
+symbol circle circle
+symbol square square
+symbol droplet circle.hexagongrid drop
+symbol copy doc.on.doc square.on.square
+symbol clipboard-paste doc.on.clipboard clipboard list.clipboard
+symbol scissors scissors
+symbol undo-2 arrow.uturn.backward arrow.uturn.left
+symbol redo-2 arrow.uturn.forward arrow.uturn.right
+symbol search magnifyingglass
+symbol notebook-pen note.text square.and.pencil note
+symbol calendar calendar
+symbol mail envelope
+symbol message-circle message bubble.left bubble.right
+symbol messages-square bubble.left.and.bubble.right
+symbol phone phone
+symbol folder folder
+symbol link link
+symbol bookmark bookmark
+symbol star star
+symbol heart heart
+symbol zap bolt
+symbol lock lock
+symbol lock-open lock.open
+symbol key key
+symbol mic mic
+symbol mic-off mic.slash
+symbol video video
+symbol video-off video.slash
+symbol paintbrush paintbrush paintpalette
+symbol trash-2 trash
+symbol settings gearshape gear
+symbol sliders-horizontal slider.horizontal.3
+symbol move circle.grid.cross dpad arrow.up.and.down.and.arrow.left.and.right
+symbol gauge gauge.with.needle gauge speedometer
+symbol arrow-up-down arrow.up.arrow.down
+symbol arrow-left arrow.left arrow.backward
+symbol arrow-right arrow.right arrow.forward
+symbol arrow-up arrow.up
+symbol arrow-down arrow.down
+symbol refresh-cw arrow.clockwise arrow.triangle.2.circlepath
+symbol rotate-ccw arrow.counterclockwise
+symbol maximize arrow.up.left.and.arrow.down.right viewfinder
+symbol house house
+symbol image photo
+symbol music music.note music.note.list
+symbol headphones headphones
+symbol user person person.circle
+symbol users person.2 person.3
+symbol shopping-cart cart bag
+symbol sparkles sparkles wand.and.stars
+symbol brain brain brain.head.profile
+symbol bot cpu
+symbol book-open book books.vertical
+symbol pencil pencil highlighter
+symbol file-text doc.text doc
+symbol inbox tray
+symbol send paperplane
+symbol clock clock
+symbol timer timer
+symbol alarm-clock alarm
+symbol moon moon
+symbol sun sun.max sun.min
+symbol cloud cloud icloud
+symbol flame flame
+symbol leaf leaf
+symbol gamepad-2 gamecontroller
+symbol keyboard keyboard
+symbol monitor display desktopcomputer
+symbol laptop laptopcomputer
+symbol printer printer
+symbol eye eye
+symbol eye-off eye.slash
+symbol flag flag
+symbol tag tag
+symbol pin pin
+symbol map map
+symbol map-pin location mappin mappin.and.ellipse
+symbol plane airplane
+symbol car car
+symbol gift gift
+symbol coffee cup.and.saucer mug
+symbol plus plus plus.circle
+symbol minus minus
+symbol check checkmark checkmark.circle
+symbol x xmark xmark.circle
+symbol square-play play.rectangle
+symbol film film
+symbol tv tv
+symbol hand hand.raised
+symbol mouse-pointer cursorarrow
+symbol list list.bullet
+symbol list-checks checklist
+symbol chart-column chart.bar
+symbol credit-card creditcard
+symbol hammer hammer
+symbol wrench wrench wrench.and.screwdriver
+symbol bug ladybug ant
+symbol share square.and.arrow.up
+symbol download square.and.arrow.down arrow.down.circle
+symbol compass safari
+symbol qr-code qrcode
+symbol columns-2 rectangle.split.2x1
+symbol panel-left sidebar.left
+symbol power power
+symbol bell bell
+symbol code chevron.left.forwardslash.chevron.right curlybraces
+symbol git-branch arrow.triangle.branch
+symbol calculator function plus.forwardslash.minus
+symbol newspaper newspaper
+symbol languages character.bubble
+symbol hash number
+symbol type textformat
+symbol rocket rocket
+symbol archive archivebox
+symbol package shippingbox
+symbol wifi wifi
+
+# app  <blood-icons name>  <apps, by the start of their name; separated by commas>
+app smile Finder
+app mail Mail, Microsoft Outlook, Spark, Superhuman, Mimestream, Airmail
+app message-circle Messages, ChatGPT
+app video FaceTime
+app calendar Calendar, Fantastical, Notion Calendar
+app notebook-pen Notes, Bear, Craft, TextEdit
+app list-checks Reminders, Things
+app image Photos, Preview
+app music Music
+app podcast Podcasts
+app map Maps
+app terminal Terminal, Ghostty
+app settings System Settings
+app calculator Calculator
+app user Contacts
+app clock Clock
+app tv TV
+app book-open Books, Dictionary
+app cloud-sun Weather, Clima
+app search Search
+app gauge Activity Monitor
+app hash Slack
+app code Visual Studio Code, VSCodium
+app users Microsoft Teams
+app gamepad-2 Game Center
+app mic Voice Memos
+app newspaper News
+
+# logo  <simple-icons name, or own drawing below>  <apps>
+logo t3 T3 Code
+logo ardia Ardia
+logo discord Discord
+logo androidstudio Android Studio
+logo claude Claude
+logo figma Figma
+logo googlechrome Google Chrome, Chromium
+logo libreoffice LibreOffice
+logo nordvpn NordVPN
+logo obsidian Obsidian
+logo spotify Spotify
+logo tailscale Tailscale
+logo telegram Telegram
+logo whatsapp WhatsApp
+logo xcode Xcode
+logo zedindustries Zed
+logo iterm2 iTerm
+logo notion Notion
+logo linear Linear
+logo arc Arc
+logo firefoxbrowser Firefox
+logo brave Brave Browser
+logo opera Opera
+logo vivaldi Vivaldi
+logo zenbrowser Zen
+logo safari Safari
+logo appstore App Store
+logo cursor Cursor
+logo github GitHub Desktop
+logo docker Docker
+logo postman Postman
+logo raycast Raycast
+logo 1password 1Password
+logo bitwarden Bitwarden
+logo dropbox Dropbox
+logo googledrive Google Drive
+logo zoom zoom.us, Zoom
+logo signal Signal
+logo messenger Messenger
+logo steam Steam
+logo vlcmediaplayer VLC
+logo obsstudio OBS
+logo blender Blender
+logo sketch Sketch
+logo framer Framer
+logo warp Warp
+logo intellijidea IntelliJ IDEA
+logo webstorm WebStorm
+logo pycharm PyCharm
+logo sublimetext Sublime Text
+logo todoist Todoist
+logo trello Trello
+logo asana Asana
+logo miro Miro
+logo loom Loom
+logo perplexity Perplexity
+logo twitch Twitch
+logo netflix Netflix
+logo plex Plex
+logo davinciresolve DaVinci Resolve
+logo anki Anki
+logo gimp GIMP
+logo insomnia Insomnia
+logo windsurf Windsurf
+logo ollama Ollama
+logo evernote Evernote
+logo clickup ClickUp
+logo airtable Airtable
+logo thunderbird Thunderbird
+logo sourcetree Sourcetree
+logo gitkraken GitKraken
+logo unity Unity
+logo godotengine Godot
+
+# own  <name>  stroke|bold|solid  <SVG path on a 24 by 24 grid>
+own t3 solid M1 5.6H11.5V9H8.1V18.8H4.5V9H1ZM12.8 5.6H22V8.4L18.9 11.5C21.3 11.9 22.9 13.2 22.9 15.1C22.9 17.5 20.7 19.1 17.6 19.1C15.6 19.1 13.8 18.6 12.4 17.7L13.8 14.9C14.9 15.6 16.1 16 17.3 16C18.5 16 19.2 15.6 19.2 14.9C19.2 14.2 18.6 13.8 17.3 13.8H15.7V11.4L18 8.8H12.8Z
+own ardia stroke M2.5 20.5V13.5C2.5 10.5 5 9.5 7.4 10.7C9.4 11.7 10.6 12.5 12.4 11.7C15 10.5 16.6 8 19 8C20.7 8 21.5 9.2 21.5 11V20.5ZM2.5 17.3C7.6 16.6 10 14 12.4 11.7M10.5 4A1 1 0 1 1 12.5 4A1 1 0 1 1 10.5 4Z
+
+# The first letter of an app without a drawing.
+own letter-a bold M4 21L12 3L20 21M7 14.5H17
+own letter-b bold M6 3V21H13A5 5 0 0 0 13 11.5H6M6 3H12A4.25 4.25 0 0 1 12 11.5
+own letter-c bold M19.5 6.5A9 9 0 1 0 19.5 17.5
+own letter-d bold M5 3V21H10A9 9 0 0 0 10 3Z
+own letter-e bold M18.5 3H6V21H18.5M6 12H16
+own letter-f bold M18.5 3H6V21M6 12H16
+own letter-g bold M19.5 6.5A9 9 0 1 0 21 13H13.5
+own letter-h bold M5 3V21M19 3V21M5 12H19
+own letter-i bold M12 3V21M7.5 3H16.5M7.5 21H16.5
+own letter-j bold M8 3H17V15A5.5 5.5 0 0 1 6 15
+own letter-k bold M6 3V21M19 3L6 13.5M10.5 10L19 21
+own letter-l bold M7 3V21H18.5
+own letter-m bold M4 21V3L12 14L20 3V21
+own letter-n bold M5 21V3L19 21V3
+own letter-o bold M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z
+own letter-p bold M6 21V3H13A5.25 5.25 0 0 1 13 13.5H6
+own letter-q bold M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM14.5 15L20.5 21.5
+own letter-r bold M6 21V3H13A5 5 0 0 1 13 13H6M12.5 13L19 21
+own letter-s bold M18.5 6.5C17 4 14.5 3 12 3C8.5 3 6 4.8 6 7.5C6 13.5 18.8 10 18.8 16.5C18.8 19.3 16 21 12.3 21C9 21 6.5 19.8 5 17
+own letter-t bold M4 3H20M12 3V21
+own letter-u bold M5 3V14A7 7 0 0 0 19 14V3
+own letter-v bold M4 3L12 21L20 3
+own letter-w bold M2.5 3L7.5 21L12 8L16.5 21L21.5 3
+own letter-x bold M5 3L19 21M19 3L5 21
+own letter-y bold M4 3L12 12.5L20 3M12 12.5V21
+own letter-z bold M5 3H19L5 21H19
+own letter-0 bold M12 3C7.5 3 6 7.5 6 12C6 16.5 7.5 21 12 21C16.5 21 18 16.5 18 12C18 7.5 16.5 3 12 3Z
+own letter-1 bold M7.5 6.5L12.5 3V21M8 21H17
+own letter-2 bold M6 7.5C6.5 4.5 9 3 12 3C15.5 3 18 5 18 8C18 12 10 16 6 21H18.5
+own letter-3 bold M6 3H18L11.5 10.5A5.3 5.3 0 1 1 6 18.5
+own letter-4 bold M15.5 21V3L5 15.5H19.5
+own letter-5 bold M17.5 3H7.5L6.5 11A5.5 5.5 0 1 1 6 18.5
+own letter-6 bold M15.5 3C10 7 6 11 6 15.5A6 5.5 0 1 0 18 15.5A6 5.5 0 0 0 7 13
+own letter-7 bold M5.5 3H18.5L10 21
+own letter-8 bold M12 3A4.3 4.3 0 1 0 12 11.5A4.3 4.3 0 1 0 12 3ZM12 11.5A5 4.75 0 1 0 12 21A5 4.75 0 1 0 12 11.5Z
+own letter-9 bold M8.5 21C14 17 18 13 18 8.5A6 5.5 0 1 0 6 8.5A6 5.5 0 0 0 17 11

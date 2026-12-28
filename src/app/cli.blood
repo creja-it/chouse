@@ -113,7 +113,7 @@ priv fn save(r: Reply, path: str, text: str, next: str) -> u8 needs { std.sys.Fs
         for s in parse_config(next)?.slots {
             let had = false
             for o in old.slots { if o.icon == s.icon { had = true } }
-            if !had && !has_symbol(s.icon) { fail ConfigError { msg: "$SLOTS: no SF Symbol is called \"${s.icon}\"" } }
+            if !had && s.icon != APP_PICTURE && !has_symbol(s.icon) { fail ConfigError { msg: "$SLOTS: no SF Symbol is called \"${s.icon}\"" } }
         }
         let before = list_settings(text)?
         let after = list_settings(next)?

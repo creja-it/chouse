@@ -53,7 +53,7 @@ pub fn request_text(r: Request) -> str {
         s.push("- ${x.key} (${x.kind}${if x.hi > x.lo { ", ${x.limit(x.lo)} to ${x.limit(x.hi)}" } else { "" }}): ${x.about}\n")
     }
     s.push("- The same buttons.* keys exist for wheel_mode (the button behind the wheel), middle, back and forward.\n")
-    s.push("- ring.slot (slots, 2 to 12): the whole ring, clockwise from the top, as a list of {\"label\", \"icon\", \"action\"}; icon is an SF Symbols name, and \"app\" for app: actions, which shows the app's real icon.\n")
+    s.push("- ring.slot (slots, 2 to 12): the whole ring, clockwise from the top, as a list of {\"label\", \"icon\", \"action\"}; icon is \"app\" for app: actions, which draws that app, and for the others the closest of: ${std.text.join(chouse.drawn_symbols(), " ")}.\n")
     s.push("- scroll.mouse.apps.\"BUNDLE.ID\" (integer, 0 to 100): lines per notch in one app.\n")
     s.push("\nActions: ")
     for a in chouse.PLAIN_ACTIONS { s.push("$a, ") }

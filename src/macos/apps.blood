@@ -55,6 +55,11 @@ pub fn open_app(name: str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.U
     Ui.open_app(Ui.shared_workspace(Ui.workspace()), url, Ui.open_options(Ui.open_config()), .None)
 }
 
+/// What an app is called, also when it's given as a bundle id or a path.
+pub fn app_called(name: str) -> str needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
+    if is_bundle_id(name) || name.contains("/") { app_title(find_app(name) ?? name.clone()) } else { name.clone() }
+}
+
 /// The icon Finder shows. Needs a pool.
 pub fn app_image(name: str) -> Option<Obj> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
     let .Some(path) = find_app(name) else { return .None }

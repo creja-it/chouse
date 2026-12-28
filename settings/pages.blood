@@ -182,11 +182,12 @@ priv fn ring_preview(k: Look, s: State, mut v: ui.View<Msg>) {
                     v.on_click(.Slot(if here { .None } else { .Some(i) }))
                     v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, s.config.slots[i].label)
                     v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                        let ink = if here { rgb(c.background) } else { rgb(c.icons).with_alpha(0.82) }
+                        let ink = if here { rgb(c.background) } else { rgb(c.icons) }
                         let slot = s.config.slots[i]
-                        let app = if slot.icon == chouse.APP_ICON { s.app_of(slot.action) } else { "" }
-                        let box: f64 = if app.is_empty() { 28.0 } else { 32.0 }
-                        app_or_symbol(mut v, app, slot.icon, (box * zoom).to_f32(), (19.0 * zoom).to_f32(), ink)
+                        let app = s.app_of(slot.action)
+                        let picture = if slot.icon == chouse.APP_PICTURE { app.clone() } else { "" }
+                        let art = chouse.slot_art(slot.icon, slot.action, app_name_of(slot.action, app))
+                        icon(mut v, art, slot.icon, picture, (27.0 * zoom).to_f32(), ink, if here { .None } else { .Some(rgb(c.accent)) })
                     }
                 }
             }
@@ -244,11 +245,14 @@ priv fn slot_editor(k: Look, s: State, i: u64, mut v: ui.View<Msg>) {
         field(k, mut v, "label$i", "Label", slot.label, .Fill) { move t => .SetText { path: "ring.slot[$i].label", text: t } }
     }
     v.col("icon", ui.Box { gap: 6.0 }) { mut v =>
-        v.row("head", ui.Box { align: .Center }) { mut v =>
-            let own = slot.action is .App(_) && slot.icon == chouse.APP_ICON
-            caps(k, mut v, "caption", if own { "Icon: the app's own" } else { "Icon: any SF Symbol" }, k.dim)
+        v.row("head", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            let app = slot.action is .App(_)
+            let drawn = app && slot.icon == chouse.APP_ICON
+            let picture = app && slot.icon == chouse.APP_PICTURE
+            caps(k, mut v, "caption", if drawn { "Icon: the app in ink" } else if picture { "Icon: the Finder's" } else { "Icon: any SF Symbol" }, k.dim)
             v.space()
-            if slot.action is .App(_) && !own { button(k, mut v, "own", "Use the app's own", .SetText { path: "ring.slot[$i].icon", text: chouse.APP_ICON.clone() }) }
+            if app && !drawn { button(k, mut v, "drawn", "App in ink", .SetText { path: "ring.slot[$i].icon", text: chouse.APP_ICON.clone() }) }
+            if app && !picture { button(k, mut v, "picture", "Finder's", .SetText { path: "ring.slot[$i].icon", text: chouse.APP_PICTURE.clone() }) }
         }
         field(k, mut v, "icon$i", "Icon", slot.icon, .Fill) { move t => .SetText { path: "ring.slot[$i].icon", text: t } }
         for row in 0..4 {
@@ -260,7 +264,7 @@ priv fn slot_editor(k: Look, s: State, i: u64, mut v: ui.View<Msg>) {
                         v.on_click(.SetText { path: "ring.slot[$i].icon", text: ICONS[n].clone() })
                         v.describe(if here { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, ICONS[n])
                         v.row("mid", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                            v.system_symbol("icon", ICONS[n], 22.0, 15.0, 1, .Color { color: if here { k.paper } else { k.bone } })
+                            icon(mut v, chouse.symbol_art(ICONS[n]), ICONS[n], "", 20.0, if here { k.paper } else { k.bone }, if here { .None } else { .Some(k.ink) })
                         }
                     }
                 }

@@ -9,11 +9,19 @@ pub struct RingView {
     priv mark: Obj
     priv stamp: Obj
     priv rows: Vec<Obj>
-    priv icons: Vec<Obj>
+    priv icons: Vec<Icon>
     priv selected: Option<u64>
 }
 
+/// A slot's icon: a view from macOS, or two layers in ink. The layers are the ring's to free.
+priv enum Icon {
+    Picture(Obj)
+    Drawn { ink: Obj, blood: Obj, dipped: bool }
+}
+
 priv const ICON: f64 = 50.0
+/// Side of the icons drawn in ink.
+priv const DRAWN: f64 = 27.0
 priv const ROW: f64 = 20.0
 
 priv fn rgb(c: Rgb, alpha: f64) -> Obj needs { Ui } { Ui.rgba(Ui.color(), c.r, c.g, c.b, alpha) }
@@ -68,28 +76,59 @@ priv fn ring_panel(size: f64) -> Obj needs { Cf, Cg, Ui } {
     panel
 }
 
-/// One icon per slot, around `centre`.
-priv fn add_icons(root: Obj, centre: Point, c: Config) -> Vec<Obj> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Ui } {
-    let icons: Vec<Obj> = []
+/// A layer with every outline of an icon, whose middle is at `at` in `parent`.
+priv fn drawing(parent: Obj, at: Point, rings: Vec<Vec<Point>>, color: Obj) -> Obj needs { Cf, Cg, Ui } {
+    let l = shape(parent, at, [], color)
+    let zoom = DRAWN / ICON_GRID
+    let path = Cg.path()
+    for ring in rings {
+        add_outline(path, [Point { x: (p.x - ICON_GRID / 2.0) * zoom, y: (ICON_GRID / 2.0 - p.y) * zoom } for p in ring])
+    }
+    Ui.set_path(l, path)
+    Cf.release(path)
+    l
+}
+
+/// One icon per slot, around `centre`: drawings go in `canvas`, what macOS draws in `root`.
+priv fn add_icons(root: Obj, canvas: Obj, centre: Point, c: Config) -> Vec<Icon> needs { std.sys.Fs, std.sys.Env, std.Unsafe, Cf, Cg, Ui } {
+    let icons: Vec<Icon> = []
     let config = Ui.symbol_size(Ui.symbol_config(), 19.0, 0.23)
     for i in 0..c.slots.len() {
         let turn = angle(i, c.slots.len())
-        let x = centre.x + c.ring.radius * std.f64.sin(turn) - ICON / 2.0
-        let y = centre.y + c.ring.radius * std.f64.cos(turn) - ICON / 2.0
+        let at = Point { x: centre.x + c.ring.radius * std.f64.sin(turn), y: centre.y + c.ring.radius * std.f64.cos(turn) }
         let s = c.slots[i]
-        let own: Option<Obj> = if s.icon == APP_ICON && s.action is .App(name) { app_image(name) } else { .None }
+        let title = if s.action is .App(name) { app_called(name) } else { "" }
+        if icon_shape(slot_art(s.icon, s.action, title)) is .Some(drawn) {
+            let blood = drawing(canvas, at, drawn.blood, rgb(c.ring.accent, 1.0))
+            let ink = drawing(canvas, at, drawn.ink, rgb(c.ring.icons, 1.0))
+            icons.push(.Drawn { ink, blood, dipped: drawn.dipped })
+            continue
+        }
+        let own: Option<Obj> = if s.icon == APP_PICTURE && s.action is .App(name) { app_image(name) } else { .None }
         let image = if own is .Some(o) { o } else {
             let found: Option<Obj> = with_string(s.icon) { name => Ui.symbol(Ui.image(), name, .None) }
             // A name this macOS doesn't know still leaves something to aim at.
             Ui.configured(if found is .Some(f) { f } else { with_string("circle") { name => Ui.known_symbol(Ui.image(), name, .None) } }, config)
         }
         let v = Ui.view_of_image(Ui.image_view(), image)
-        Ui.tint(v, rgb(c.ring.icons, 0.82))
-        Ui.set_frame(v, Rect { x, y, w: ICON, h: ICON })
+        Ui.set_frame(v, Rect { x: at.x - ICON / 2.0, y: at.y - ICON / 2.0, w: ICON, h: ICON })
         Ui.add(root, v)
-        icons.push(v)
+        icons.push(.Picture(v))
+        icons[i].ink(c, false)
     }
     icons
+}
+
+/// On the drop an icon is all of the ring's background colour; elsewhere its blood shows.
+priv fn Icon.ink(icon: Icon, c: Config, chosen: bool) needs { Ui } {
+    let line = if chosen { rgb(c.ring.background, 1.0) } else { rgb(c.ring.icons, 1.0) }
+    match icon {
+        .Picture(v) => Ui.tint(v, line)
+        .Drawn { ink, blood, dipped } => {
+            Ui.set_fill(ink, Ui.cg_color(line))
+            Ui.set_fill(blood, Ui.cg_color(if !chosen { rgb(c.ring.accent, 1.0) } else if dipped { line } else { Ui.clear(Ui.color()) }))
+        }
+    }
 }
 
 /// The two empty rows the label is printed on.
@@ -127,7 +166,7 @@ pub fn RingView.open(c: Config) -> RingView needs { std.sys.Fs, std.sys.Env, std
     let mark = shape(canvas, centre, inked(drop_shape(Point { x: 0.0, y: -3.0 }, 9.0, true), 0.8, 2), red)
     let stamp = shape(canvas, zero, [], red)
 
-    let icons = add_icons(root, centre, c)
+    let icons = add_icons(root, canvas, centre, c)
     let rows = add_rows(root, c)
     Ui.show(panel)
     RingView { panel, size, drop, mark, stamp, rows, icons, selected: .None }
@@ -139,7 +178,7 @@ pub fn RingView.select(mut v: RingView, c: Config, slot: Option<u64>) needs { Cf
     // Core Animation moves the drop by itself, outside this process.
     let still = Ui.reduce_motion(Ui.shared_workspace(Ui.workspace())) != 0
     Ui.set_duration(Ui.transaction(), if still || v.selected is .None { 0.0 } else { 0.11 })
-    if v.selected is .Some(old) { Ui.tint(v.icons[old], rgb(c.ring.icons, 0.82)) }
+    if v.selected is .Some(old) { v.icons[old].ink(c, false) }
     v.selected = slot
     let rows: Vec<str> = []
     if slot is .Some(i) {
@@ -147,7 +186,7 @@ pub fn RingView.select(mut v: RingView, c: Config, slot: Option<u64>) needs { Cf
         let cos = std.f64.cos(turn)
         let sin = std.f64.sin(turn)
         Ui.set_turn(v.drop, Turn { a: cos, b: -sin, c: sin, d: cos, tx: 0.0, ty: 0.0 })
-        Ui.tint(v.icons[i], rgb(c.ring.background, 1.0))
+        v.icons[i].ink(c, true)
         // What fits between the tips of two opposite drops.
         let room = (c.ring.radius - DROP * DROP_TIP) * 2.0 - 20.0
         rows = label_rows(c.slots[i].label, std.num.clamp((room / 7.8).to_i64(), 4, 40).to_u64())

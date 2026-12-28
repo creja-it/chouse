@@ -5,7 +5,7 @@ pub struct Row {
     /// `Thumb, left`.
     pub what: str
     pub icon: str
-    /// The app it opens, when its own icon can be shown.
+    /// Where the app it opens is, when it was found.
     pub app: str = ""
     pub value: str
     /// The part of the mouse it's about, as in `mouse_art`.
@@ -143,7 +143,7 @@ priv fn without_private(value: str) -> str {
 /// What an AI proposed, with every app checked against this Mac. `found` says where each one is.
 pub struct Checked { pub changes: Vec<chouse.Change> = [], pub missing: Vec<str> = [] }
 
-/// Slots show their app's own icon instead of a guess, and leave when the app isn't installed.
+/// Slots show their app instead of a guess, and leave when the app isn't installed.
 pub fn check_apps(changes: Vec<chouse.Change>, found: Vec<(str, str)>) -> Checked {
     let done = Checked {}
     for c in changes {

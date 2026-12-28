@@ -1,0 +1,128 @@
+/// Which drawing stands for a symbol or an app, and its outlines. The drawings are in `icon_art.blood`. Pure.
+namespace chouse
+
+/// What the icon of an `app:` slot can be besides a symbol: the app's drawing in ink, or the picture
+/// the Finder shows.
+pub const APP_ICON: str = "app"
+pub const APP_PICTURE: str = "app.native"
+
+/// The side of the square the icons are drawn in; y points down.
+pub const ICON_GRID: f64 = 24.0
+
+/// A `dipped` icon has blood on its lines, below a level. Any other holds it behind them.
+pub struct IconShape { pub dipped: bool, pub ink: Vec<Vec<Point>>, pub blood: Vec<Vec<Point>> }
+
+/// The drawing for a slot's icon, or nothing when it's up to macOS: `app.native` and rare symbols.
+/// `title` is what the app of an `app:` action is called.
+pub fn slot_art(icon: str, a: Action, title: str) -> str {
+    if a is .App(_) {
+        if icon == APP_ICON { return app_art(title) }
+        if icon == APP_PICTURE { return "" }
+    }
+    symbol_art(icon)
+}
+
+pub fn action_art(a: Action, title: str) -> str { slot_art(action_icon(a), a, title) }
+
+/// Symbols come filled, in circles and in squares: the plain one stands for them all.
+pub fn symbol_art(symbol: str) -> str {
+    let name = symbol.clone()
+    loop {
+        let art = row_of(SYMBOL_ART, name)
+        if !art.is_empty() { return art }
+        let short = name.clone()
+        for tail in [".fill", ".circle", ".square"] {
+            if name.ends_with(tail) { short = name[..name.len() - tail.len()].clone() }
+        }
+        if short == name { return "" }
+        name = short
+    }
+}
+
+/// An app's drawing, by the longest name `title` begins with, or else its first letter.
+pub fn app_art(title: str) -> str {
+    let wanted = upper(title.trim())
+    let best = ""
+    let size: u64 = 0
+    for line in APP_ART.split("\n") {
+        let at = line.find("=") ?? continue
+        if at > size && wanted.starts_with(line[..at]) && (wanted.len() == at || !is_letter(wanted.byte(at))) {
+            size = at
+            best = line[at + 1..].clone()
+        }
+    }
+    if size > 0 { return best }
+    for i in 0..wanted.len() {
+        let c = wanted.byte(i)
+        if is_letter(c) { return "letter-${std.text.lower(wanted[i..i + 1])}" }
+        if c >= '0' && c <= '9' { return "letter-${wanted[i..i + 1]}" }
+    }
+    "package"
+}
+
+priv fn is_letter(c: u8) -> bool { c >= 'A' && c <= 'Z' }
+
+/// Every symbol with a drawing.
+pub fn drawn_symbols() -> Vec<str> { [line[..line.find("=") ?? 0].clone() for line in SYMBOL_ART.split("\n") if !line.is_empty()] }
+
+pub fn icon_shape(art: str) -> Option<IconShape> {
+    let row = icon_row(art)
+    if row.is_empty() { return .None }
+    let half = row.find("|") ?? return .None
+    .Some(IconShape { dipped: row.byte(0) == 'D', ink: outlines(row[1..half]), blood: outlines(row[half + 1..]) })
+}
+
+/// What follows `name=` on its line.
+priv fn row_of(rows: str, name: str) -> str {
+    let mark = "\n$name="
+    let at = (rows.find(mark) ?? return "") + mark.len()
+    let rest = rows[at..]
+    rest[..rest.find("\n") ?? rest.len()].clone()
+}
+
+/// The same in a table cut in pieces, which are in the order of their names.
+pub fn row_in(pieces: [str], name: str) -> str {
+    let at: u64 = 0
+    for i in 1..pieces.len() {
+        let first = pieces[i][1..pieces[i].find("=") ?? 1]
+        if first <= name { at = i }
+    }
+    row_of(pieces[at], name)
+}
+
+/// The value of a digit in base 64, as `draw.ts` writes them.
+pub fn digit(c: u8) -> u64 {
+    let v = if c >= 'A' && c <= 'Z' { c - 'A' } else if c >= 'a' && c <= 'z' { c - 'a' + 26 } else if c >= '0' && c <= '9' { c - '0' + 52 } else if c == '-' { 62 } else { 63 }
+    v.to_u64()
+}
+
+pub fn two_digits(s: str, at: u64) -> u64 { digit(s.byte(at)) * 64 + digit(s.byte(at + 1)) }
+
+/// A start in two digits each way, then steps of one digit each, or `.` and a new place. `,` ends an outline.
+priv fn outlines(s: str) -> Vec<Vec<Point>> {
+    let all: Vec<Vec<Point>> = []
+    let ring: Vec<Point> = []
+    let x: i64 = 0
+    let y: i64 = 0
+    let i: u64 = 0
+    let jump = true
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == ',' { all.push(ring); ring = []; jump = true; i += 1; continue }
+        if c == '.' { jump = true; i += 1; continue }
+        if jump {
+            if i + 4 > s.len() { break }
+            x = two_digits(s, i).to_i64() - 512
+            y = two_digits(s, i + 2).to_i64() - 512
+            jump = false
+            i += 4
+        } else {
+            if i + 2 > s.len() { break }
+            x += digit(c).to_i64() - 32
+            y += digit(s.byte(i + 1)).to_i64() - 32
+            i += 2
+        }
+        ring.push(Point { x: x.to_f64() / 40.0, y: y.to_f64() / 40.0 })
+    }
+    all
+}

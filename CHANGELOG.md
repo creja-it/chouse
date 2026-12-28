@@ -9,7 +9,7 @@ What changes for people who use Chouse. The format follows
 - Coming from another app: the setup reads Mouser and LinearMouse settings, closes the app that shares your mouse while you try Chouse, and offers to move it to the Trash at the end, with a copy of its settings kept. Logi Options+ is closed and shown in the Finder; its settings can't be read.
 - The settings window follows the colors of your ring, there are two more inks, and "Set up again" is under Mouse.
 - The ring can open from a double tap too, on the second press, for those who don't like long presses.
-- Ring slots and buttons that open an app show its own icon. Choose another symbol to replace it.
+- Icons drawn in the same ink as the ring, with a little blood in them, in the ring, the settings and the first run: 140 symbols and about 120 apps, and the first letter for any other app. SF Symbols without a drawing still work. `icon = "app.native"` shows the picture the Finder has.
 - Apps open faster, and by the name people use: `app:T3 Code` finds `T3 Code (Nightly)`. `chouse find` tells which app a name stands for.
 - Double tap: every button takes one more action, `double_tap`, also in the settings window. Where it's set, a single tap waits `gestures.double_tap_ms` (250) before acting.
 

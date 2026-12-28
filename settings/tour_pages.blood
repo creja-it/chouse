@@ -402,7 +402,8 @@ priv fn review_row(k: Look, r: Row, i: u64, mut v: ui.View<Msg>) {
         v.row("what", ui.Box { gap: 12.0, align: .Center, style: faded }) { mut v =>
             let mono = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MONO), color: .Some(k.dim) })
             v.text_box("key", r.what, .Fixed { pt: 138.0 }, .Hug, mono)
-            app_or_symbol(mut v, r.app, r.icon, 20.0, 14.0, k.ink)
+            let art = if r.icon == chouse.APP_ICON { chouse.app_art(if r.app.is_empty() { r.value } else { chouse.app_title(r.app) }) } else { chouse.symbol_art(r.icon) }
+            icon(mut v, art, r.icon, "", 20.0, k.bone, .Some(k.ink))
             words(k, mut v, "value", short(r.value, 60), 14.0, k.bone)
             let from = v.style(ui.Style { font: ui.Font.aligned(12.0, ui.FACE_REGULAR, .Right), color: .Some(k.dim) })
             v.text_box("from", r.from, .Fixed { pt: 104.0 }, .Hug, from)
