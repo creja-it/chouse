@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chouse, prima apertura</title>
+<meta name="claude:search" content="Interactive mockup of the first-run onboarding of Chouse, a macOS mouse app. Click through a simulated desktop: ink drop opening, permission, action ring, AI setup, migration from other mouse apps, uninstall. Black window, red ink. Design notes in Italian below.">
+<style>
+:root{color-scheme:light dark;--pg:var(--background,light-dark(#fff,#111));--tx:var(--foreground,light-dark(#161414,#f2f2f2));--mt:var(--muted-foreground,light-dark(#5c5856,#aaa5a2));--ln:var(--border,light-dark(#d9d5d3,#383433));
+--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--pg)}
+body{margin:0;color:var(--tx);font:16px/1.5 var(--sans);overflow-x:clip}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--ink,#dc1f3a);outline-offset:3px}
+
+/* the desktop */
+#fit{overflow-x:auto;overflow-y:hidden}
+#desk{--ink:#DC1F3A;--paper:#0A0A0A;--bone:#F2F2F2;
+ --dim:color-mix(in srgb,var(--bone) 66%,var(--paper));--panel:color-mix(in srgb,var(--bone) 5%,var(--paper));--raised:color-mix(in srgb,var(--bone) 11%,var(--paper));--line:color-mix(in srgb,var(--bone) 18%,var(--paper));
+ position:relative;width:960px;height:700px;transform-origin:0 0;overflow:hidden;background:#8b8786;color:var(--bone);font:14px/1.45 var(--sans);user-select:none;-webkit-user-select:none}
+#wall{position:absolute;inset:0;transition:transform .5s cubic-bezier(.16,1,.3,1)}
+#wall svg{position:absolute;left:-480px;top:0}
+#bar{position:absolute;inset:0 0 auto;height:28px;background:#0a0a0ad9;color:#f2f2f2;display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 16px;font-size:13px;z-index:5}
+#bar b{margin-right:auto;font-weight:600}
+#tray{width:16px;height:22px;opacity:0;transition:opacity .2s}#tray.on{opacity:1}
+#win{position:absolute;left:50px;top:62px;width:860px;height:600px;border-radius:14px;background:var(--paper);overflow:hidden;box-shadow:0 0 0 1px #0006,0 26px 60px #0007;z-index:2;transition:background .4s,transform .55s cubic-bezier(.7,0,.84,0),opacity .4s .12s}
+#win.gone{transform:translate(268px,-338px) scale(.02);opacity:0;pointer-events:none}
+.lights{position:absolute;left:18px;top:18px;display:flex;gap:9px;z-index:6}.lights i{width:12px;height:12px;border-radius:50%;background:color-mix(in srgb,var(--bone) 30%,var(--paper))}
+#skip{position:absolute;right:20px;top:12px;z-index:6;color:var(--dim);font-size:13px;padding:5px 8px;border-radius:4px}#skip:hover{color:var(--bone);background:var(--raised)}
+#flood{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+#flood path{transform-box:fill-box;transform-origin:center;scale:0}
+#scr{position:absolute;inset:0;z-index:3}
+#level{position:absolute;left:0;bottom:0;height:5px;z-index:5;width:860px;pointer-events:none}
+#level path{fill:var(--ink)}#level g{transform-origin:0 0;transition:transform .7s cubic-bezier(.16,1,.3,1)}
+#scr>*{animation:in .42s cubic-bezier(.16,1,.3,1) backwards}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
+
+/* controls */
+.st{position:relative;display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;color:var(--paper);white-space:nowrap;vertical-align:top}
+.st svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.st svg path{fill:var(--ink)}.st span{position:relative}
+.st.neg{color:var(--ink)}.st.neg svg path{fill:#0a0a0a}
+button.st:hover svg{transform:scale(1.03,1.06)}button.st svg{transition:transform .18s cubic-bezier(.16,1,.3,1)}button.st:active svg{transform:scale(.98)}
+.q{padding:9px 14px;border-radius:4px;background:var(--raised);font-size:14px}.q:hover{background:var(--line)}
+.t{color:var(--dim);font-size:14px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line);padding:6px 0}.t:hover{color:var(--bone)}
+.h{font-size:32px;line-height:1.12;font-weight:600;letter-spacing:-.022em;text-wrap:balance}
+.p{color:var(--dim);font-size:15px;line-height:1.5;text-wrap:pretty}
+.foot{position:absolute;left:56px;right:56px;bottom:34px;display:flex;align-items:center;gap:20px}.foot .sp{flex:1}
+.abs{position:absolute}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sw{width:36px;height:21px;border-radius:20px;background:var(--line);position:relative;flex:none;transition:background .18s}.sw::after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--dim);transition:transform .18s,background .18s}
+[aria-checked=true] .sw,[aria-checked=true].sw{background:var(--ink)}[aria-checked=true] .sw::after,[aria-checked=true].sw::after{transform:translateX(15px);background:var(--paper)}
+
+/* opening */
+#drop{position:absolute;left:385px;top:215px;width:90px;animation:fall .75s cubic-bezier(.6,0,.9,.5) backwards!important}
+@keyframes fall{from{transform:translateY(-330px)}}
+.op{color:#0a0a0a}
+
+/* mouse */
+.m{overflow:visible}.m .b{fill:var(--raised)}.m .k{fill:var(--panel)}.m .w{fill:var(--line)}.m .l{fill:none;stroke:var(--paper);stroke-width:3}
+.m .z{fill:var(--line);transition:fill .18s}.m .z.on{fill:var(--ink)}
+.m .thumb{cursor:grab;touch-action:none}.m .thumb:focus-visible{outline:none}.m .thumb:focus-visible .z{stroke:var(--bone);stroke-width:2.5}
+.m .halo{fill:none;stroke:var(--ink);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:halo 1.9s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes halo{from{transform:scale(.8);opacity:1}to{transform:scale(1.9);opacity:0}}
+
+/* ring */
+#ring{position:absolute;z-index:8;width:290px;height:290px;margin:-145px 0 0 -145px;pointer-events:none;animation:ringin .2s cubic-bezier(.16,1,.3,1)}
+@keyframes ringin{from{transform:scale(.7);opacity:0}}
+.ringlab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+#toast{position:absolute;left:50%;bottom:8px;translate:-50% 0;z-index:9;pointer-events:none}
+
+/* composer */
+#say{width:100%;height:142px;resize:none;border:0;background:none;outline:none;caret-color:var(--ink);font-size:22px;line-height:1.42;letter-spacing:-.01em;user-select:text;-webkit-user-select:text}#say::placeholder{color:var(--dim)}
+.tray{border:1px solid var(--line);border-radius:10px;padding:20px 22px 14px;background:var(--panel)}.tray:focus-within{border-color:var(--ink)}
+.att{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;background:var(--raised);font-size:13px}.att[aria-checked=false]{opacity:.6}
+.seg{display:flex;gap:4px}.seg button{padding:6px 10px;border-radius:4px;font-size:13px;color:var(--dim)}.seg [aria-checked=true]{background:var(--line);color:var(--bone)}
+.log{font:13px/2 var(--mono);color:var(--dim)}.log div{animation:in .3s backwards}.log b{color:var(--bone);font-weight:500}
+.ans{display:flex;align-items:center;gap:14px;width:100%;padding:15px 18px;border:1px solid var(--line);border-radius:6px;text-align:left;font-size:15px}.ans:hover{border-color:var(--ink);background:var(--panel)}.ans svg{color:var(--ink)}
+/* review */
+.rows{display:flex;flex-direction:column}
+.r{display:grid;grid-template-columns:128px 22px minmax(0,1fr) auto 36px;gap:12px;align-items:center;width:100%;text-align:left;padding:8px 12px;border-radius:6px;font-size:14px}.r:hover,.r:focus-visible{background:var(--panel)}
+.r .g{font:12px var(--mono);color:var(--dim)}.r .ic{color:var(--ink)}.r small{font-size:12.5px;color:var(--dim)}.r[aria-checked=false]>:not(.sw){opacity:.45}
+/* mac window */
+.sys{position:absolute;left:150px;top:118px;width:560px;border-radius:12px;background:#f4f3f3;color:#1c1b1b;z-index:7;box-shadow:0 20px 50px #000a;padding:18px 22px 22px;font-size:14px}
+.sys h3{font-size:15px;margin:0 0 4px 62px}.sys p{font-size:13px;color:#5d5957;margin:12px 0}
+.sys .li{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#fff;border-bottom:1px solid #e7e4e3;width:100%;text-align:left;color:#1c1b1b}.sys .li span:nth-child(2){flex:1}
+.sys .sw{background:#cfcaca}.sys .sw::after{background:#fff}.sys [aria-checked=true] .sw{background:#1677ff}.sys [aria-checked=true] .sw::after{background:#fff}
+.app{width:26px;height:26px;border-radius:6px;flex:none;background:#c9c5c4}
+.comp{position:absolute;left:210px;top:452px;width:440px;z-index:8;display:flex;align-items:center;gap:14px;background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:14px 18px;box-shadow:0 12px 30px #0009}
+.ink{display:flex;align-items:center;gap:16px;width:100%;padding:9px 12px;border-radius:6px;text-align:left;font-size:15px}.ink:hover{background:var(--panel)}.ink[aria-checked=true]{background:var(--raised)}
+.mv{display:flex;gap:16px;align-items:center;font-size:16px;padding:12px 0}.mv p{font-size:14px}
+.files{font:12.5px/1.95 var(--mono);color:var(--dim);user-select:text}
+
+/* notes */
+#out{max-width:1080px;margin:auto;padding:0 16px 56px}
+#nav{display:flex;flex-wrap:wrap;gap:2px;padding:14px 0 6px}
+#nav button{padding:9px 11px;border-radius:5px;font-size:14px;color:var(--mt)}#nav button:hover{color:var(--tx)}#nav [aria-current]{color:var(--tx);font-weight:650;box-shadow:inset 0 -3px #dc1f3a;border-radius:0}#nav button:disabled{opacity:.4;text-decoration:line-through;cursor:default}
+#sc{display:flex;flex-wrap:wrap;gap:10px 28px;padding:14px 0 26px;border-bottom:1px solid var(--ln)}
+#sc label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mt)}#sc select{font:inherit;color:var(--tx);background:var(--pg);border:1px solid var(--ln);border-radius:5px;padding:7px 8px;max-width:210px}
+#note{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px 44px;padding:28px 0 34px}
+#note h2{grid-column:1/-1;font-size:24px;line-height:1.2;letter-spacing:-.015em}#note p{max-width:62ch}#note .c{color:var(--mt);font-size:15px}code{font:.9em var(--mono);overflow-wrap:anywhere}
+@media(max-width:640px){#note{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style></head><body>
+<div id="fit"><div id="desk">
+ <div id="wall"></div>
+ <div id="bar"><b>Chouse</b><span id="tray"></span><span>100%</span><span>Mon 9:41</span></div>
+ <div id="win"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><button id="skip">Skip setup</button><div id="scr"></div><svg id="flood" viewBox="0 0 860 600" aria-hidden="true"></svg><svg id="level" viewBox="0 0 860 5" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+ <div id="toast" role="status"></div>
+</div></div>
+<div id="out"><nav id="nav" aria-label="Schermate"></nav><div id="sc"></div><section id="note" aria-live="polite"></section></div>
+<script>{
+const $=s=>document.querySelector(s),TAU=Math.PI*2,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* ---- ink: the same maths as src/core/ink.blood ---- */
+const hash=(n,s)=>{let x=n*2654435+s*40503+12345;x=(x^(x>>13))%1000003;x=(x*48271)%2147483647;return x%2001/1000-1};
+const stray=(at,s)=>{const n=Math.floor(at/7),t=at/7-n,w=hash(n,s)*(1-t)+hash(n+1,s)*t;return hash(Math.floor(at/3),s+7)>.86?w*.5-.5:w*.5};
+const inked=(o,rough,seed)=>{let out=[],walk=0;o.forEach((a,i)=>{const b=o[(i+1)%o.length],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(!len)return;const n=Math.max(Math.floor(len/1.5),1);for(let s=0;s<n;s++){const t=s/n,k=stray(walk+len*t,seed)*rough/len;out.push((a[0]+dx*t+dy*k).toFixed(1)+' '+(a[1]+dy*t-dx*k).toFixed(1))}walk+=len});return 'M'+out.join('L')+'Z'};
+const circ=(x,y,r)=>Array.from({length:180},(_,i)=>[x+r*Math.cos(TAU*i/180),y+r*Math.sin(TAU*i/180)]);
+// tip direction in radians, svg coordinates
+const drop=(x,y,r,dir)=>{const p=[];for(let i=0;i<=120;i++){const a=dir+TAU/6+TAU*2/3*i/120;p.push([x+r*Math.cos(a),y+r*Math.sin(a)])}const c=Math.cos(dir),s=Math.sin(dir),t=r*1.86;for(const k of[-1,0,1]){const d=k?t-r*.06:t;p.push([x+c*d-s*k*r*.09,y+s*d+c*k*r*.09])}return p};
+const box=(w,h)=>[[0,0],[0,h],[w,h],[w,0]];
+const smooth=(d,rough,seed)=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);const L=p.getTotalLength(),n=Math.ceil(L/4);return inked(Array.from({length:n},(_,i)=>{const q=p.getPointAtLength(L*i/n);return[q.x,q.y]}),rough,seed)};
+const stamp=(text,size,{seed=5,tag='span',cls='',at='',pad=8}={})=>{const w=Math.ceil(text.length*size*.605)+pad*2,h=Math.round(size*(tag=='button'?2.5:1.5));return `<${tag} class="st ${cls}" ${at} style="width:${w}px;height:${h}px;font-size:${size}px"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${inked(box(w,h),size>30?4:2.2,seed)}"/></svg><span>${text}</span></${tag}>`};
+const go=(text,act,seed=9,cls='')=>stamp(text,15,{seed,tag:'button',cls,at:`data-a="${act}"`,pad:20});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const I={mission:'M3 5h7v5H3zM3 14h9v5H3zM14 5h7v14h-7z',copy:'M9 3h7l4 4v9H9zM9 7H5v14h10v-5',paste:'M8 4h8v3H8zM8 5H5v16h14V5h-3M9 12h6M9 16h6',shot:'M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M12 9a3.5 3.5 0 1 0 .01 0',desk:'M3 5h18v14H3zM6 16h12',apps:'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z',mute:'M4 10v4h3l4 4V6l-4 4zM15 10l5 5M20 10l-5 5',play:'M4 5l9 7-9 7zM16 5v14M20 5v14',left:'M4 4h16v16H4zM15 12H8M11 9l-3 3 3 3',right:'M4 4h16v16H4zM9 12h7M13 9l3 3-3 3',ring:'M12 3a2 2 0 1 0 .01 0M12 17a2 2 0 1 0 .01 0M5 10a2 2 0 1 0 .01 0M19 10a2 2 0 1 0 .01 0',pen:'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',code:'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',note:'M5 3h14v18H5zM8 8h8M8 12h8M8 16h4',tab:'M3 6h18v13H3zM3 10h18M10 6v4',swap:'M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3',scroll:'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4',speed:'M4 18a9 9 0 1 1 16 0M12 14l4-5',back:'M10 6l-6 6 6 6M4 12h16',zoom:'M10 4a6 6 0 1 0 .01 0M15 15l5 5'};
+const ic=(n,s='')=>`<svg class="ic" viewBox="0 0 24 24" ${s} aria-hidden="true"><path d="${I[n]}"/></svg>`;
+
+const BASE=[['Mission Control','mission'],['Copy','copy'],['Paste','paste'],['Screenshot','shot'],['Desktop','desk'],['Apps','apps'],['Mute','mute'],['Play / Pause','play']];
+const MINE=[['Figma','pen'],['Zed','code'],['Copy','copy'],['Paste','paste'],['Screenshot','shot'],['Notes','note'],['Mute','mute'],['Desktop','desk']];
+const INKS=[['Blood','#DC1F3A','#0A0A0A','#F2F2F2'],['Blueprint','#1F4FD1','#FFFDF2','#111827'],['Iodine','#F0702A','#1C0F14','#F6E9E4'],['Chalk','#F2F2F2','#243B63','#DCE4F2'],['Rust proof','#9C2B12','#F0B9A8','#2B0F08']];
+const OLD={
+ options:{name:'Logi Options+',n:5,file:'LogiOptionsPlus/settings.db',rows:[['Thumb, left','left','Space left','thumb'],['Thumb, right','right','Space right','thumb'],['Forward','copy','Copy','fwd'],['Pointer speed','speed','1000 DPI','body'],['Mouse scrolling','scroll','Reversed','wheel']],lost:'Zoom on the thumb wheel in Figma, and Flow between computers. Chouse has neither.',files:['/Applications/logioptionsplus.app','~/Library/Application Support/LogiOptionsPlus','/Library/LaunchAgents and LaunchDaemons, its entries'],pw:true},
+ mouser:{name:'Mouser',n:5,file:'Mouser/config.json',rows:[['Thumb, left','left','Space left','thumb'],['Thumb, right','right','Space right','thumb'],['Back','back','Back','back'],['Pointer speed','speed','1000 DPI','body'],['Mouse scrolling','scroll','Reversed','wheel']],lost:'Its profiles for single apps. Chouse only has scrolling per app.',files:['/Applications/Mouser.app','~/Library/Application Support/Mouser']},
+ linear:{name:'LinearMouse',n:3,file:'linearmouse/linearmouse.json',rows:[['Mouse scrolling','scroll','Reversed','wheel'],['Lines per notch','scroll','3','wheel'],['Forward','copy','Copy','fwd']],lost:'Pointer acceleration. Chouse sets the speed in the mouse itself.',files:['/Applications/LinearMouse.app','~/Library/Application Support/linearmouse']}};
+const AG={claude:'Claude Code',codex:'Codex',gemini:'Gemini CLI'};
+const SAMPLE='I design in Figma and write code in Zed. I jump between spaces all day, take a lot of screenshots, and I live in calls.';
+
+let S={step:'open',from:'options',ai:'yes',agent:'claude',mouse:'yes',kbd:'no',perm:0,rung:'',path:'default',words:'',paste:'',att:true,think:0,up:'',off:[],ink:0,moves:[],bye:''};
+let timers=[];const later=(f,ms)=>timers.push(setTimeout(f,still?Math.min(ms,60):ms));
+const old=()=>OLD[S.from],slots=()=>S.path=='ai'?MINE:BASE;
+const STEPS=[['open','Apertura'],['permission','Permesso'],['pause','Pausa'],['meet','Primo ring'],['tell','Racconta'],['think','L’AI propone'],['review','Rivedi'],['ink','Inchiostro'],['try','Prova'],['goodbye','Saluta la vecchia'],['done','Fine']];
+const skipd=id=>(id=='pause'||id=='goodbye')&&!old()||id=='think'&&S.ai=='no';
+
+/* ---- the mouse ---- */
+const PATHS={body:'M158 18C212 16 242 52 250 116C258 184 264 262 250 326C238 382 204 410 160 410C112 410 82 384 66 334C54 296 20 278 18 236C17 200 50 186 60 150C68 108 82 20 158 18Z',rest:'M62 164C40 196 30 210 32 238C35 268 62 282 74 320C80 290 80 220 74 176Z',wheel:'M144 62C144 52 172 52 172 62L172 128C172 138 144 138 144 128Z',mode:'M146 152L170 152L170 176L146 176Z',thumb:'M36 236C38 214 58 212 62 234C65 256 60 270 52 262C42 256 36 250 36 236Z',back:'M78 236L88 234L92 268L82 270Z',fwd:'M76 192L86 190L88 226L78 228Z'};
+const MP=Object.fromEntries(Object.entries(PATHS).map(([k,d],i)=>[k,smooth(d,k=='body'?2.6:1.4,i+3)]));
+const mouse=(h,on='',live=false)=>`<svg class="m" viewBox="0 0 280 430" height="${h}" width="${h*280/430}" role="img" aria-label="Mouse seen from above"><path class="b" d="${MP.body}"/><path class="k" d="${MP.rest}"/><path class="l" d="M158 20V52M158 180C158 200 100 206 72 168M158 180C160 206 220 206 252 150"/><path class="z" data-z="wheel" d="${MP.wheel}"/><path class="z" data-z="mode" d="${MP.mode}"/><path class="z" data-z="back" d="${MP.back}"/><path class="z" data-z="fwd" d="${MP.fwd}"/><g class="thumb" ${live?'tabindex="0" role="button" aria-label="Thumb button. Hold to open the ring, or press Enter and use the arrows"':''}>${live?`<path class="halo" d="${PATHS.thumb}"/>`:''}<path class="z ${on=='thumb'?'on':''}" data-z="thumb" d="${MP.thumb}"/>${live?'<circle cx="49" cy="240" r="42" fill="transparent"/>':''}</g></svg>`;
+
+/* ---- the ring ---- */
+const ringSvg=(sel,list,id='')=>{const n=list.length,c=145;return `<svg viewBox="0 0 290 290" width="290" height="290" aria-hidden="true" ${id}><path d="${inked(circ(c,c,137),3,5)}" fill="var(--paper)" stroke="var(--line)" opacity=".98"/>${list.map(([,i],k)=>{const a=TAU*k/n-TAU/4,x=c+105*Math.cos(a),y=c+105*Math.sin(a),on=k===sel;return `${on?`<path d="${inked(drop(x,y,25,a+Math.PI),1.6,11)}" fill="var(--ink)"/>`:''}<g transform="translate(${x-11} ${y-11}) scale(.92)" fill="none" stroke="${on?'var(--paper)':'var(--bone)'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${I[i]}"/></g>`}).join('')}${sel==null?`<path d="${inked(drop(c,c+3,9,-TAU/4),.8,2)}" fill="var(--ink)"/>`:''}</svg>`};
+const ringBox=(sel,list)=>`${ringSvg(sel,list)}<div class="ringlab">${sel==null?'':(list[sel][0].length>12&&list[sel][0].includes(' ')?list[sel][0].split(' '):[list[sel][0]]).map((w,i)=>stamp(w.toUpperCase(),12,{seed:17+i,pad:6})).join('')}</div>`;
+
+/* ---- screens: English, like the app ---- */
+const at=(x,y,w,html,d=0)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;animation-delay:${d}ms">${html}</div>`;
+const list=()=>{const o=old()&&S.att||S.path=='move'?old()?.rows.map(r=>[...r,'From '+old().name])||[]:[];
+ const base=[['Hold the thumb','ring','Action ring','thumb','Chouse']];
+ if(S.path=='default')return[...base,['Thumb, left','left','Space left','thumb','Chouse'],['Thumb, right','right','Space right','thumb','Chouse'],['Thumb, up','mission','Mission Control','thumb','Chouse'],['Mouse scrolling','scroll','Reversed, 2 lines','wheel','Chouse']];
+ if(S.path=='move')return[...base,...o];
+ const mine=[['Hold the thumb','ring','Ring: Figma, Zed, Notes, 5 more','thumb','Your words'],['Thumb, up',S.up=='all'?'mission':'swap',S.up=='all'?'Mission Control':'Last app (⌘⇥)','thumb','Your answer'],['Behind the wheel','shot','Screenshot','mode','Your words']];
+ return[...mine,...(o.length?o:[['Thumb, left','left','Space left','thumb','Your words'],['Thumb, right','right','Space right','thumb','Your words']])]};
+const V={
+open:()=>`<svg id="drop" viewBox="0 0 90 140" aria-hidden="true"><path d="${inked(drop(45,92,40,-TAU/4),2,11)}" fill="#DC1F3A"/></svg>`,
+opened:()=>`<div class="abs op" style="left:56px;top:150px"><h1 style="display:flex;flex-direction:column;gap:4px;align-items:flex-start" aria-label="Mouse manipulation">${stamp('MOUSE',68,{seed:3,cls:'neg',pad:16})}${stamp('MANIPULATION',68,{seed:21,cls:'neg',pad:16})}</h1></div>${at(56,402,430,'<p style="font-size:19px;line-height:1.4;font-weight:600;color:#0a0a0a">Let’s make your mouse yours. It takes about two minutes, and you can change everything later.</p>',120)}<div class="foot" style="animation-delay:220ms">${go('Begin','next',4,'neg')}</div>`,
+permission:()=>`${at(56,120,430,`<h1 class="h">macOS asks for one permission</h1><p class="p" style="margin-top:16px">Accessibility lets Chouse change how scrolling works and press keys for you. Without it, nothing here can happen.</p><p class="p" style="margin-top:14px">Chouse itself can’t go online: it’s built without network access.</p>`)}
+<svg class="abs" style="left:570px;top:128px" width="210" height="300" viewBox="0 0 90 140" aria-hidden="true"><path d="${inked(drop(45,92,40,-TAU/4),1.2,11)}" fill="var(--raised)"/><path d="M34 90v-9a11 11 0 0 1 22 0v9M29 90h32v24H29z" fill="none" stroke="var(--ink)" stroke-width="3.4" stroke-linejoin="round"/></svg>
+<div class="foot">${go('Open System Settings','sys')}<span class="p">Chouse carries on by itself once it’s allowed.</span></div>
+${S.perm?`<div class="sys"><div class="lights" style="left:20px;top:20px"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><h3>Accessibility</h3><p>Allow the applications below to control your computer.</p>${['Raycast','Chouse'].map(n=>`<button class="li" role="switch" ${n=='Chouse'?`data-a="allow" aria-checked="${S.perm>1}"`:'aria-checked="true" disabled'}><span class="app" ${n=='Chouse'?'style="background:#0a0a0a;display:grid;place-items:center"':''}>${n=='Chouse'?`<svg viewBox="0 0 90 140" height="18" style="display:block"><path d="${inked(drop(45,92,40,-TAU/4),1,11)}" fill="#DC1F3A"/></svg>`:''}</span><span>${n}</span><span class="sw"></span></button>`).join('')}</div><div class="comp" role="status">${stamp(S.perm>1?'THANKS':'HERE',12,{pad:7})}<span>${S.perm>1?'That’s all macOS needs.':'Turn on Chouse in the list above.'}</span></div>`:''}`,
+pause:()=>`${at(56,128,470,`<h1 class="h">${old().name} is working on this mouse too</h1><p class="p" style="margin-top:16px">Two apps on one mouse get in each other’s way. Let’s close ${old().name} while you try Chouse.</p><p class="p" style="margin-top:14px">Nothing is removed, and its settings are still there for the next step. If you leave the setup, Chouse opens it again.</p>`)}
+<div class="abs" style="left:560px;top:120px">${mouse(330)}</div><div class="foot">${go('Close '+old().name,'next')}<button class="t" data-a="next">I’ll do it myself</button></div>`,
+meet:()=>S.mouse=='no'?`${at(56,140,440,`<h1 class="h">Wake up your mouse</h1><p class="p" style="margin-top:16px">Chouse is looking for a Logitech mouse over Bluetooth. Move yours, or turn it off and on again. This page changes when it shows up.</p><p class="p" style="margin-top:14px">You can set everything up without it, too.</p>`)}<div class="abs" style="left:560px;top:120px;opacity:.45">${mouse(330)}</div><div class="foot">${go('Set up without it','next')}<button class="t" data-a="found">It’s here now</button></div>`
+:`<div class="abs" style="left:92px;top:78px">${mouse(430,'thumb',true)}</div>${at(440,150,360,S.rung?`${stamp(esc(S.rung.toUpperCase()),15,{pad:9})}<h1 class="h" style="margin-top:18px">That’s the ring. It opens wherever you are</h1><p class="p" style="margin-top:16px">Hold, move, let go. Let go in the middle and nothing happens. You decide what’s on it.</p>`:`<h1 class="h">Hold the button under your thumb</h1><p class="p" style="margin-top:16px">Keep it down, move towards an icon, and let go.</p><p class="p" style="margin-top:14px">MX Master 3S, connected over Bluetooth.</p>`)}<div class="foot"><span class="sp"></span>${S.rung?go('Make it mine','next'):'<button class="t" data-a="next">Go on without trying</button>'}</div>`,
+tell:()=>{const o=old();return S.ai=='no'?`${at(56,96,740,`<h1 class="h">${o?'Bring your setup, or start fresh':'Start with a good setup'}</h1><p class="p" style="margin-top:12px;max-width:560px">${o?`Chouse can read ${o.name}: ${o.n} settings it understands.`:'Spaces and Mission Control under your thumb, and a ring with eight shortcuts.'}</p>`)}${at(56,218,748,`<div class="tray"><div style="display:flex;gap:18px;align-items:center"><div style="flex:1"><h2 style="font-size:17px;font-weight:600">Do you use an AI chat?</h2><p class="p" style="margin-top:4px">Copy a request that explains Chouse${o?` and ${o.name}`:''}, send it with how you work, then paste the answer here.</p></div><button class="q" data-a="copy">Copy the request</button></div><textarea id="say" style="height:70px;font:14px/1.5 var(--mono);margin-top:14px" aria-label="Paste the answer" placeholder="Paste the answer here">${esc(S.paste)}</textarea></div>`,80)}<div class="foot">${S.paste?go('Check this answer','pasted'):o?go('Bring my '+o.name+' setup','move')+'<button class="t" data-a="default">Start with Chouse’s setup</button>':go('Use this setup','default')}</div>`
+:`${at(56,82,740,'<h1 class="h">How do you use your Mac?</h1><p class="p" style="margin-top:10px">Name the apps you live in and what you do over and over. A sentence or two is plenty.</p>')}${at(56,186,748,`<div class="tray"><textarea id="say" aria-label="How you use your Mac" placeholder="${SAMPLE}">${esc(S.words)}</textarea><div style="display:flex;align-items:center;gap:12px;margin-top:8px">${o?`<button class="att" role="switch" aria-checked="${S.att}" data-a="att">${ic('note','style="width:17px;height:17px"')}<span>My ${o.name} setup, ${o.n} settings</span><span class="sw"></span></button>`:''}<span style="flex:1"></span><div class="seg" role="radiogroup" aria-label="Which AI">${Object.entries(AG).map(([k,n])=>`<button role="radio" aria-checked="${S.agent==k}" data-g="${k}">${n}</button>`).join('')}</div></div></div><p class="p" style="margin-top:12px;font-size:13px">${AG[S.agent]} runs with your own account and only sends back a proposal. You check it, then Chouse makes the changes.</p>`,70)}<div class="foot">${go('Ask '+AG[S.agent],'ask')}<span class="sp"></span>${o?`<button class="t" data-a="move">Just bring my old setup</button>`:''}<button class="t" data-a="default">Start with Chouse’s setup</button></div>`},
+think:()=>{const o=old()&&S.att,L=[`Reading what you wrote`,...(o?[`Reading <b>${old().file}</b>`]:[]),'Matching it to <b>5 buttons, 6 gestures, 12 slots</b>'];
+ if(S.ai=='fail'&&S.think>=L.length)return`${at(56,140,560,`<h1 class="h">${AG[S.agent]} didn’t answer</h1><p class="p" style="margin-top:16px">It says you’re not signed in. Run <span style="font-family:var(--mono);color:var(--bone)">${S.agent}</span> once in the terminal, then try again. What you wrote is still here.</p>`)}<div class="foot">${go('Try again','retry')}<button class="t" data-a="copy">Copy the request for another AI</button><span class="sp"></span><button class="t" data-a="${old()?'move':'default'}">${old()?'Just bring my old setup':'Start with Chouse’s setup'}</button></div>`;
+ return S.think<L.length?`${at(56,120,560,`<h1 class="h">${AG[S.agent]} is thinking it over</h1><div class="log" style="margin-top:26px" role="status">${L.slice(0,S.think+1).map((l,i)=>`<div style="animation-delay:${i==S.think?0:-1000}ms">${l}</div>`).join('')}</div>`)}<svg class="abs" style="left:640px;top:170px;animation:none" width="110" viewBox="0 0 90 140" aria-hidden="true"><defs><clipPath id="lv"><rect x="0" width="90" height="140" y="${110-S.think*36}" style="transition:y .8s"/></clipPath></defs><path d="${inked(drop(45,92,40,-TAU/4),1.6,11)}" fill="var(--raised)"/><path clip-path="url(#lv)" d="${inked(drop(45,92,40,-TAU/4),1.6,11)}" fill="var(--ink)"/></svg><div class="foot"><button class="t" data-a="back">Stop and change what I wrote</button></div>`
+ :`${at(56,112,620,`<p class="p">One question from ${AG[S.agent]}</p><h1 class="h" style="margin-top:8px">You go back and forth between Figma and Zed. What should a swipe up do?</h1>`)}${at(56,272,520,`<div style="display:grid;gap:10px"><button class="ans" data-u="last">${ic('swap')}Jump to the last app I used</button><button class="ans" data-u="all">${ic('mission')}Show me all my windows</button></div>`,90)}<div class="foot"><button class="t" data-u="last">You choose</button></div>`},
+review:()=>{const L=list();return`<div class="abs" style="left:46px;top:150px" id="pv">${mouse(330)}</div>${at(290,72,520,`<h1 class="h" style="font-size:28px">${{ai:'Here’s what it came up with',move:'Here’s what comes along',default:'Here’s where you start'}[S.path]}</h1><p class="p" style="margin-top:6px">Turn off what you don’t want. Nothing has changed yet.</p>`)}${at(278,158,540,`<div class="rows">${L.map((r,i)=>`<button class="r" role="switch" aria-checked="${!S.off.includes(i)}" data-r="${i}" data-hz="${r[3]}"><span class="g">${r[0]}</span>${ic(r[1])}<span>${r[2]}</span><small>${r[4]}</small><span class="sw"></span></button>`).join('')}</div>${old()&&(S.path=='move'||S.path=='ai'&&S.att)?`<p class="p" style="font-size:13px;margin:10px 12px 0">Can’t come along: ${old().lost}</p>`:''}`,70)}<div class="foot">${go('Use this setup','next')}<span class="sp"></span>${S.ai!='no'?`<button class="t" data-a="tell">${S.path=='ai'?'Tell it what’s wrong':'Describe it to an AI instead'}</button>`:''}</div>`},
+ink:()=>`<div class="abs" style="left:70px;top:130px;filter:drop-shadow(0 0 0.5px var(--dim))">${`<div style="position:relative;width:290px;height:290px;scale:1.12">${ringBox(1,slots())}</div>`}</div>${at(456,104,340,'<h1 class="h">Pick your ink</h1><p class="p" style="margin-top:10px">For the ring and this window.</p>')}${at(444,206,340,`<div role="radiogroup" aria-label="Ink">${INKS.map((c,i)=>`<button class="ink" role="radio" aria-checked="${S.ink==i}" data-i="${i}"><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="${inked(circ(22,22,20),1.6,i+4)}" fill="${c[2]}" stroke="var(--line)"/><path d="${inked(drop(22,25,8,-TAU/4),.6,2)}" fill="${c[1]}"/></svg>${c[0]}</button>`).join('')}</div>`,70)}<div class="foot"><span class="sp"></span>${go('Use '+INKS[S.ink][0],'next')}</div>`,
+try:()=>{const M=[['swipe','Swipe with your thumb','Hold the thumb button and flick left or right.'],['ring','Open the ring','Hold it still, then move towards an icon.'],['scroll','Scroll','Turn the wheel over the mouse.']],d=S.moves,all=d.length>2;return`<div class="abs" style="left:92px;top:78px">${mouse(430,'thumb',true)}</div>${at(440,112,370,`<h1 class="h">${all?'You’ve got it':'Try it for real'}</h1><div style="margin-top:20px">${M.map(([k,t,p],i)=>`<div class="mv"><svg width="26" height="40" viewBox="0 0 90 140" aria-label="${d.includes(k)?'Done':'To do'}" role="img"><path d="${inked(drop(45,92,38,-TAU/4),3,i+9)}" fill="${d.includes(k)?'var(--ink)':'none'}" stroke="${d.includes(k)?'var(--ink)':'var(--dim)'}" stroke-width="5"/></svg><div><b style="font-weight:600">${t}</b><p class="p">${p}</p></div></div>`).join('')}</div>`)}<div class="foot"><button class="t" data-a="${S.ai=='no'?'review':'tell'}">Something feels wrong</button><span class="sp"></span>${all?go('It feels right','next'):'<button class="t" data-a="next">Skip the test</button>'}</div>`},
+goodbye:()=>{const o=old(),k=S.kbd=='yes'&&S.from=='options';return`${at(56,96,720,`<h1 class="h">${k?`Keep ${o.name} for your keyboard?`:`You don’t need ${o.name} any more`}</h1><p class="p" style="margin-top:12px;max-width:600px">${k?`It also runs your MX Keys. If you remove it, the keyboard still types, but its custom keys and backlight settings go. If you keep it, it stays closed and won’t open at login.`:`Chouse does its job now. Moving it to the Trash also stops the parts that run in the background.`}</p>`)}${at(56,k?256:232,740,`<h2 style="font-size:15px;font-weight:600;margin-bottom:6px">${k?'If you move it to the Trash, this goes':'What goes to the Trash'}</h2><div class="files">${o.files.map(f=>`<div>${f}</div>`).join('')}</div><p class="p" style="margin-top:16px;max-width:600px">A copy of your old settings stays in <span style="font-family:var(--mono);font-size:13px;color:var(--bone)">~/.config/chouse/backup</span>.${o.pw?' macOS will ask for your password.':''}</p>`,70)}<div class="foot">${k?go('Keep it closed','keep')+`<button class="t" data-a="trash">Move it to the Trash</button>`:go('Move it to the Trash','trash')+`<button class="t" data-a="keep">Keep it, but closed</button>`}</div>`},
+done:()=>`${at(56,120,560,`<h1 class="h" style="font-size:40px">That’s it. Chouse gets out of the way now</h1><p class="p" style="margin-top:18px;max-width:470px">It starts with your Mac and sleeps until you touch the mouse. Click the drop in the menu bar to change anything${S.ai=='no'?'.':', or just ask '+AG[S.agent]+': “add Slack to my ring.”'}</p>${S.bye&&old()?`<p class="p" style="margin-top:14px">${S.bye=='skip'?old().name+' is open again. Close it before you use Chouse, or both will act on the mouse.':S.bye=='trash'?old().name+' is in the Trash. Empty it when you’re sure.':old().name+' is closed and won’t open at login.'}</p>`:''}`)}${S.ai=='no'?'':at(56,378,520,`<button class="att" role="switch" aria-checked="${S.skill!==false}" data-a="skill"><span>Let ${AG[S.agent]} change Chouse from now on</span><span class="sw"></span></button>`,80)}<div class="foot">${go('Close the window','close')}<button class="t" data-a="settings">Open Settings</button></div>`};
+
+/* ---- design notes: Italian ---- */
+const N={
+open:['Tre secondi di teatro, poi si parte','La goccia dell’icona cade e allaga la finestra. È l’unica animazione “di scena”: da qui in poi il movimento segue sempre un gesto. Niente tour e niente account.','Le forme sono quelle di <code>ink.blood</code>, ricalcolate qui con la stessa formula: cerchi e gocce riempiti, che <code>widgets.fill</code> sa già disegnare. Con “Riduci movimento” si parte dal rosso.'],
+permission:['Il permesso prima di tutto, perché senza non c’è magia','Diciamo a cosa serve e poi accompagniamo: un cartellino resta accanto alle Impostazioni di Sistema e, appena l’interruttore si accende, Chouse va avanti da solo. Prova: apri e accendi Chouse.','Oggi l’agente aspetta il permesso controllando ogni 2 secondi: basta che la finestra lo sappia. Il cartellino è una finestrella sempre in primo piano, da verificare in <code>ui.app</code>.'],
+pause:['Prima si mette in pausa, si disinstalla solo alla fine','Con due app sullo stesso mouse la prima prova andrebbe male. Chiudiamo la vecchia senza toccarla e, se l’utente abbandona, la riapriamo. Se non c’è nulla da chiudere, la schermata non esiste.','<code>doctor</code> riconosce già Options+, LinearMouse, Mouser, BetterMouse e Mos. Per Options+ va fermato anche il suo agente, che altrimenti riparte da solo.'],
+meet:['Il momento “ah, ecco” arriva entro 30 secondi','L’utente usa il ring vero, col mouse vero, prima di configurare qualsiasi cosa. Tieni premuto il pulsante rosso sul disegno e spostati (da tastiera: Invio, frecce, Invio).','La configurazione iniziale ha già <code>thumb.hold = "ring"</code>. Durante questa prova le azioni non vanno eseguite davvero: serve una modalità “prova” dell’agente.'],
+tell:['Una domanda sola, e la vecchia configurazione è un allegato','Migrare e raccontarsi non sono due strade: Options+ si allega al messaggio. Chi vuole solo copiare tutto, o partire subito, ha le due uscite in basso. Senza un’AI installata si passa al copia e incolla verso qualunque chat.','Chouse resta senza rete: lancia la CLI dell’utente, per esempio <code>claude -p --tools "" --json-schema …</code>, senza accesso ai file. Va isolata anche da connettori e impostazioni personali (<code>--strict-mcp-config --setting-sources ""</code>): in prova, senza, la richiesta superava il limite e falliva. Codex ha un equivalente (<code>exec --output-schema</code>), ma anche in sola lettura può leggere i file. L’AI restituisce solo dati: a validarli e applicarli è Chouse, con <code>settings apply</code>.'],
+think:['Al massimo una domanda, e solo se cambia il risultato','Si vede cosa sta leggendo, non una rotella. Dallo scenario “non risponde” vedi l’errore: il testo scritto non si perde mai e c’è sempre un’uscita. La risposta qui è un esempio fisso, non dipende da cosa scrivi.','Schema della risposta: <code>{question?, settings, why}</code>. Limite di tempo di 60 secondi. Serve trovare i programmi anche fuori dal <code>PATH</code>, che nelle app aperte dal Finder è ridotto.'],
+review:['Niente cambia finché non lo dici tu','Ogni riga dice da dove viene: dalle tue parole o dalla vecchia app. Quello che non può passare è scritto chiaro. Passa sulle righe per vedere il pulsante sul mouse.','La migrazione base non richiede AI: tre lettori. LinearMouse e Mouser salvano in JSON; Options+ in un database locale, <b>formato da verificare</b> su un Mac che ce l’ha. Le azioni <code>shell:</code> partono spente.'],
+ink:['Il momento Arc: diventa tuo','Un gesto inutile e bellissimo, messo dopo la parte seria. Il ring mostra già le tue scorciatoie, e la finestra cambia con lui.','I colori esistono già sotto <code>[ring]</code>. Da aggiungere: la finestra delle impostazioni che li segue. Blood e Blueprint sono nel README, gli altri tre sono proposte.'],
+try:['Si impara con le mani','Tre mosse, riconosciute mentre le fai. “Something feels wrong” riporta alla conversazione invece che a una pagina di opzioni. Sul disegno: trascina il pulsante, tienilo premuto, poi usa la rotella.','L’agente deve dire alla finestra quale gesto ha visto. Oggi i due programmi non si parlano: basta un piccolo canale, attivo solo durante l’onboarding.'],
+goodbye:['L’addio si propone solo dopo che Chouse ha funzionato','Si vede l’elenco esatto, va tutto nel Cestino e resta una copia delle impostazioni. Prova lo scenario con la tastiera MX Keys: lì il consiglio si ribalta, perché Options+ gestisce anche quella.','Options+ ha file di sistema, quindi serve la password. Logitech documenta solo una rimozione manuale. Se l’app viene da Homebrew, meglio <code>brew uninstall --cask</code>. I percorsi di Options+ mostrati qui sono da confermare.'],
+done:['La goccia torna al suo posto','La finestra si chiude dentro l’icona nella barra dei menu: così l’utente sa dove ritrovarla. Se lo vuole, la sua AI può continuare a ritoccare Chouse anche domani.','L’interruttore è <code>chouse skill install</code>, già pronto. L’onboarding finito va ricordato fuori da <code>config.toml</code>, e si può rifare dalle impostazioni.']};
+
+/* ---- drawing ---- */
+const flood=$('#flood');
+const pour=(x,y,color,mid,after)=>{flood.innerHTML=`<path d="${inked(circ(x,y,60),2,5)}" fill="${color}"/>`;const p=flood.firstChild,R=Math.hypot(Math.max(x,860-x),Math.max(y,600-y))/56;const a=p.animate([{scale:0},{scale:R}],{duration:still?1:620,easing:'cubic-bezier(.5,0,.2,1)',fill:'forwards'});a.onfinish=()=>{mid();if(after){after(p,R)}else{const f=p.animate([{opacity:1},{opacity:0}],{duration:still?1:320,fill:'forwards'});f.onfinish=()=>flood.innerHTML=''}}};
+const draw=()=>{const id=S.step,vis=STEPS.filter(s=>!skipd(s[0])),i=vis.findIndex(s=>s[0]==id);
+ const c=INKS[S.ink],d=$('#desk').style;d.setProperty('--ink',c[1]);d.setProperty('--paper',c[2]);d.setProperty('--bone',c[3]);
+ $('#scr').innerHTML=V[id=='open'&&S.opened?'opened':id]();
+ const red=id=='open'&&S.opened;$('#win').style.background=red?'#DC1F3A':'';
+ $('#skip').hidden=id=='open'||id=='done';
+ $('#level g').style.transform=`scaleX(${id=='open'?0:i/(vis.length-1)})`;
+ $('#nav').innerHTML=STEPS.map(([k,n])=>`<button data-s="${k}" ${k==id?'aria-current="step"':''} ${skipd(k)?'disabled title="Non serve in questo scenario"':''}>${n}</button>`).join('');
+ const n=N[id];$('#note').innerHTML=`<h2>${n[0]}</h2><p>${n[1]}</p><p class="c">${n[2]}</p>`};
+const quiet=()=>{const s=$('#scr');draw();for(const e of s.children)e.style.animation='none'};
+const to=id=>{timers.forEach(clearTimeout);timers=[];$('#ring')?.remove();$('#win').classList.remove('gone');$('#tray').classList.remove('on');flood.innerHTML='';$('#toast').innerHTML='';
+ S.step=id;if(id=='open'){S.opened=false;later(()=>pour(430,308,'#DC1F3A',()=>{S.opened=true;draw()}),760)}if(id=='permission')S.perm=0;if(id=='think'){S.think=0;S.path='ai';tick()}
+ try{history.replaceState(null,'','#'+id)}catch{}draw()};
+const tick=()=>later(()=>{if(S.step!='think')return;S.think++;draw();const n=old()&&S.att?3:2;if(S.think<n)tick()},1100);
+const next=()=>{const v=STEPS.filter(s=>!skipd(s[0])).map(s=>s[0]);let i=v.indexOf(S.step);let k=v[i+1];if(S.step=='tell')k='review';if(k)to(k)};
+const say=(t,ms=1500)=>{$('#toast').innerHTML=stamp(t.toUpperCase(),14,{pad:10});clearTimeout(say.t);say.t=setTimeout(()=>$('#toast').innerHTML='',ms)};
+const ACT={next:()=>{if(S.step=='open'&&S.opened){$('#scr').innerHTML='';pour(100,540,'#0A0A0A',()=>to('permission'))}else next()},
+ sys:()=>{S.perm=1;quiet()},allow:()=>{S.perm=2;quiet();later(next,1000)},found:()=>{S.mouse='yes';scen();draw()},
+ pasted:()=>{S.path='ai';S.off=[];to('review')},
+ move:()=>{S.path='move';S.off=[];to('review')},default:()=>{S.path='default';S.off=[];to('review')},
+ ask:()=>{S.words=$('#say').value||SAMPLE;S.off=[];to('think')},retry:()=>{S.ai='yes';scen();to('think')},back:()=>to('tell'),tell:()=>to('tell'),review:()=>to('review'),
+ att:()=>{S.att=!S.att;quiet()},skill:()=>{S.skill=S.skill===false;quiet()},copy:()=>{const o=old();navigator.clipboard?.writeText('Run `chouse skill` or read https://github.com/creja-it/chouse, then propose a Chouse setup as the JSON that `chouse settings apply` takes.\nHow I work: '+(S.words||SAMPLE)+(o?'\nMy '+o.name+' setup: '+o.rows.map(r=>r[0]+' = '+r[2]).join('; '):'')).then(()=>say('Copied'),()=>say('Couldn’t copy'))},
+ trash:()=>{S.bye='trash';next()},keep:()=>{S.bye='keep';next()},settings:()=>say('Opens the settings window'),
+ close:()=>{$('#win').classList.add('gone');later(()=>{$('#tray').classList.add('on');say('Start again from Apertura, below',3200)},560)}};
+$('#desk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.a)ACT[d.a]();else if(d.g){S.agent=d.g;quiet()}else if(d.u){S.up=d.u;to('review')}else if(d.r){const i=+d.r;S.off=S.off.includes(i)?S.off.filter(x=>x!=i):[...S.off,i];b.setAttribute('aria-checked',!S.off.includes(i))}else if(d.i){S.ink=+d.i;quiet()}else if(b.id=='skip'){S.path='default';S.bye=old()?'skip':'';to('done')}});
+$('#desk').addEventListener('input',e=>{if(e.target.id!='say')return;if(S.ai=='no'){const had=!!S.paste;S.paste=e.target.value;if(had!=!!S.paste){quiet();const t=$('#say');t.focus();t.setSelectionRange(t.value.length,t.value.length)}}else S.words=e.target.value});
+for(const t of['pointerover','focusin'])$('#desk').addEventListener(t,e=>{const r=e.target.closest?.('.r');if(!r)return;document.querySelectorAll('#pv .z').forEach(z=>z.classList.toggle('on',z.dataset.z==r.dataset.hz))});
+
+/* ---- thumb gestures: hold 250 ms, swipe 40 points, like config.toml ---- */
+let G=null;const pt=e=>{const r=$('#desk').getBoundingClientRect(),k=r.width/960;return[(e.clientX-r.left)/k,(e.clientY-r.top)/k]};
+const did=k=>{if(S.step=='try'&&!S.moves.includes(k)){S.moves.push(k);quiet()}};
+const openRing=(x,y)=>{x=Math.max(150,Math.min(810,x));y=Math.max(180,Math.min(550,y));const d=document.createElement('div');d.id='ring';d.style.cssText=`left:${x}px;top:${y}px`;d.innerHTML=ringBox(null,S.step=='try'?slots():BASE);$('#desk').append(d);return{x,y,sel:null}};
+const pick=(R,s)=>{if(s===R.sel)return;R.sel=s;$('#ring').innerHTML=ringBox(s,S.step=='try'?slots():BASE)};
+const shut=R=>{$('#ring')?.remove();if(R.sel==null){say('Cancelled');return}const n=(S.step=='try'?slots():BASE)[R.sel][0];if(S.step=='meet'){S.rung=n;draw()}else{say(n);did('ring')}};
+const held=()=>{if(G&&!G.R){clearTimeout(G.t);G.R=openRing(G.x,G.y)}};
+// The event's own time decides, not the timer: on a busy Mac either may be handled first.
+const late=e=>{const long=e.timeStamp-G.at>=250;if(long)held();else if(G.R){$('#ring')?.remove();G.R=null}};
+$('#desk').addEventListener('pointerdown',e=>{if(!e.target.closest('.thumb[tabindex]')||G)return;e.preventDefault();const[x,y]=pt(e);G={x,y,id:e.pointerId,R:null,at:e.timeStamp};G.t=setTimeout(held,250)});
+addEventListener('pointermove',e=>{if(!G||e.pointerId!=G.id)return;late(e);const[x,y]=pt(e);if(G.R){const dx=x-G.R.x,dy=y-G.R.y;const n=(S.step=='try'?slots():BASE).length;pick(G.R,Math.hypot(dx,dy)<32?null:Math.round(((Math.atan2(dy,dx)+TAU/4+TAU)%TAU)/TAU*n)%n)}
+ else if(Math.abs(x-G.x)>40&&S.step=='try'){clearTimeout(G.t);const l=x<G.x;G=null;$('#wall').style.transform=`translateX(${l?160:-160}px)`;setTimeout(()=>$('#wall').style.transform='',900);say(l?'Space left':'Space right');did('swipe')}});
+const up=e=>{if(!G||e.pointerId!=G.id)return;late(e);clearTimeout(G.t);const R=G.R;G=null;if(R)shut(R);else if(S.step=='meet')say('Keep it down a little longer')};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+let K=null;$('#desk').addEventListener('keydown',e=>{if(!e.target.closest?.('.thumb[tabindex]'))return;const n=BASE.length;if(e.key=='Enter'||e.key==' '){e.preventDefault();if(K){const r=K;K=null;shut(r)}else K=openRing(240,340)}else if(K&&/Right|Down/.test(e.key)){e.preventDefault();pick(K,K.sel==null?0:(K.sel+1)%n)}else if(K&&/Left|Up/.test(e.key)){e.preventDefault();pick(K,K.sel==null?0:(K.sel+n-1)%n)}else if(K&&e.key=='Escape'){K=null;$('#ring')?.remove()}
+ else if(S.step=='try'&&/Left|Right/.test(e.key)){say(e.key=='ArrowLeft'?'Space left':'Space right');did('swipe')}});
+$('#desk').addEventListener('wheel',e=>{if(S.step=='try'&&e.target.closest('.m')){e.preventDefault();did('scroll')}},{passive:false});
+
+/* ---- scenario ---- */
+const F=[['from','App trovata',{options:'Logi Options+',mouser:'Mouser',linear:'LinearMouse',none:'Nessuna'}],['ai','AI sul Mac',{yes:'Installata',fail:'Installata, non risponde',no:'Nessuna'}],['mouse','Mouse',{yes:'Collegato',no:'Non trovato'}],['kbd','Tastiera MX Keys',{no:'No',yes:'Sì, con Options+'}]];
+const scen=()=>{$('#sc').innerHTML=F.map(([k,n,o])=>`<label>${n}<select id="f-${k}" data-k="${k}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${S[k]==v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')};
+$('#sc').addEventListener('change',e=>{S[e.target.dataset.k]=e.target.value;S.off=[];S.bye='';if(skipd(S.step))to('tell');else if(S.step=='think')to('think');else draw()});
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){if(b.dataset.s=='open'){S.rung='';S.moves=[];S.ink=0;S.bye='';S.words='';S.paste=''}to(b.dataset.s)}});
+$('#wall').innerHTML=`<svg width="1920" height="700" aria-hidden="true">${[480,1400,-440].map((x,i)=>`<path d="${inked(circ(x+480,390,430),7,5+i)}" fill="#7d7978"/><path d="${inked(circ(x+480,390,250),6,8+i)}" fill="#8b8786"/>`).join('')}</svg>`;
+$('#tray').innerHTML=`<svg viewBox="0 0 90 140" height="20" aria-label="Chouse"><path d="${inked(drop(45,92,40,-TAU/4),2,11)}" fill="#f2f2f2"/></svg>`;
+$('#level').innerHTML=`<g><path d="M0 5L0 1.4${Array.from({length:173},(_,i)=>`L${i*5} ${(1.4+hash(i,3)*.9).toFixed(1)}`).join('')}L860 5Z"/></g>`;
+const fit=()=>{const w=$('#fit').clientWidth,k=Math.max(.62,Math.min(1.25,w/960));$('#desk').style.transform=`scale(${k})`;$('#desk').style.marginInlineStart=Math.max(0,(w-960*k)/2)+'px';$('#fit').style.height=700*k+'px';$('#desk').style.marginBottom=700*(k-1)+'px';$('#desk').style.marginRight=960*(k-1)+'px'};
+const ro=new ResizeObserver(fit);ro.observe($('#fit'));fit();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+const start=d=>{if(d?.step)S={...S,...d};scen();const h=location.hash.slice(1);to(N[h]&&!skipd(h)?h:S.step)};
+hot?.ready?hot.ready(start):start(hot?.data);
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(N[h]&&h!=S.step&&!skipd(h))to(h)});
+}</script></body></html>
