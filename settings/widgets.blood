@@ -71,7 +71,7 @@ pub fn setting(mut v: ui.View<Msg>, key: str, name: str, about: str, control: |m
 
 pub fn switch(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
     let track = v.style(ui.Style {
-        corners: .Capsule, bg: .Some(if on { red() } else { line() }), transition: .Curve(ui.motion.SNAP.enter)
+        corners: .Capsule, bg: .Some(if on { red() } else { line() }), transition: .Curve(motion.SNAP.enter)
         pad: ui.Insets { left: if on { 18.0 } else { 3.0 }, top: 3.0, right: 0.0, bottom: 3.0 }
     })
     v.stack(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 21.0 } }) { mut v =>
@@ -81,7 +81,7 @@ pub fn switch(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg
         v.describe_switch(on)
         v.row("track", ui.Box { w: .Fill, h: .Fill, style: track }) { mut v =>
             v.decorative()
-            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(if on { black() } else { dim() }), transition: .Curve(ui.motion.SNAP.enter) })
+            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(if on { black() } else { dim() }), transition: .Curve(motion.SNAP.enter) })
             v.rect("knob", ui.Box { w: .Fixed { pt: 15.0 }, h: .Fixed { pt: 15.0 }, style: knob })
         }
     }

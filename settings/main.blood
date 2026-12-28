@@ -12,7 +12,7 @@ pub fn main() -> u8 {
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         let spec = ui.app.WindowSpec {
-            kind: .Standard { initial_size: ui.app.Size { w: 860.0, h: 600.0 }, min: .Some(ui.app.Size { w: 820.0, h: 590.0 }) }
+            kind: .Standard { initial_size: ui.Size { w: 860.0, h: 600.0 }, min: .Some(ui.Size { w: 820.0, h: 590.0 }) }
             capacity: 512
         }
         while r.next(

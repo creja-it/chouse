@@ -2,6 +2,7 @@
 /// was chosen; the loop in `agent.blood` picks it up.
 namespace chouse
 
+@derive(Copy)
 pub enum MenuChoice { Settings, Quit }
 
 @derive(Copy)
