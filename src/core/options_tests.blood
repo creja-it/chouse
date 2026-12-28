@@ -94,3 +94,17 @@ test "changes as JSON" {
         assert (try { let _ = parse_changes(bad)?; "" } catch { ConfigError { msg } => msg }) != ""
     }
 }
+
+test "double tap settings work from the CLI and JSON apply" {
+    let next = change_settings("", [typed("buttons.back.double_tap", "mute"), typed("gestures.double_tap_ms", "320")])?
+    assert value(next, "buttons.back.tap")? == "\"back\""
+    assert value(next, "buttons.back.double_tap")? == "\"mute\""
+    assert value(next, "gestures.double_tap_ms")? == "320"
+    let cleared = change_settings(next, [unset("buttons.back.double_tap"), unset("gestures.double_tap_ms")])?
+    assert value(cleared, "buttons.back.double_tap")? == "\"none\""
+    assert value(cleared, "gestures.double_tap_ms")? == "250"
+    assert why("", typed("buttons.back.double_tap", "ring")).contains("only works on hold")
+    let applied = change_settings(DEFAULT_CONFIG, parse_changes("{\"buttons.thumb.double_tap\": \"screenshot\", \"gestures.double_tap_ms\": 180}")?)?
+    let c = parse_config(applied)?
+    assert c.double_tap_ms == 180 && c.buttons[0] is .Some(b) && b.double_tap == Action.Screenshot
+}

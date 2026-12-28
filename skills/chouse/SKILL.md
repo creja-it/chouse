@@ -58,8 +58,9 @@ With `--json` the reply is one object: `{"ok":true,...}` or `{"ok":false,"error"
 ## Good to know
 
 - Buttons: `thumb`, `wheel_mode` (behind the wheel), `middle`, `back`, `forward`. Gestures: `tap`,
-  `left`, `right`, `up`, `down`, `hold`. A `null` value means macOS handles that button.
+  `double_tap`, `left`, `right`, `up`, `down`, `hold`. A `null` value means macOS handles that button.
 - Giving a gesture to a button that macOS handled also sets its `tap`, so the click keeps working.
+- With a `double_tap`, that button's single `tap` waits `gestures.double_tap_ms` before acting.
 - The ring opens from a button's `hold` set to `ring`.
 - Icons are SF Symbols names. An unknown one is refused.
 - An app's bundle id: `osascript -e 'id of app "Preview"'`.

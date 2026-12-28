@@ -29,10 +29,12 @@ pub const DEFAULT_CONFIG: str = """
 
     [gestures]
     hold_ms = 250           # how long is a long press
+    double_tap_ms = 250     # how soon the second tap must come
     threshold = 40          # how far is a swipe
 
     # Buttons: thumb, wheel_mode (behind the wheel), middle, back, forward.
-    # Each takes tap, left, right, up, down and hold. A button that isn't here stays native.
+    # Each takes tap, double_tap, left, right, up, down and hold. A button that isn't
+    # here stays native. With a double_tap, a single tap waits double_tap_ms before acting.
     #
     # Actions:
     #   none, mission_control, app_expose, show_desktop, launchpad, space_left, space_right,

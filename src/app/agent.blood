@@ -122,12 +122,12 @@ priv fn run_agent() -> u8 needs { System, std.Unsafe, Mac } {
 priv fn Agent.handle(mut a: Agent, e: LinkEvent, now: u64, mut ring: Vec<RingView>) needs { System, std.Unsafe, Mac } {
     let out: Option<Out> = match e {
         .Button { index, down } => {
-            if down && a.gesture.is_idle() {
+            if down && a.gesture.is_free() {
+                if a.gesture.settle(index == a.button, now) is .Some(tap) { a.react(tap, mut ring) }
                 a.button = index
                 a.gesture.down(a.config.gesture(index), now)
-                .None
             } else if !down && index == a.button {
-                a.gesture.up()
+                a.gesture.up(now)
             } else {
                 .None
             }
@@ -143,6 +143,7 @@ priv fn Agent.react(a: Agent, out: Out, mut ring: Vec<RingView>) needs { System,
     let b: Button = if a.config.buttons[a.button] is .Some(x) { x.clone() } else { Button {} }
     match out {
         .Tap => perform(b.tap)
+        .DoubleTap => perform(b.double_tap)
         .Swipe(d) => match d {
             .Left => perform(b.left)
             .Right => perform(b.right)

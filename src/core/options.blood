@@ -29,12 +29,12 @@ pub enum Given {
 
 pub struct Change { pub key: str, pub to: Given }
 
-pub const GESTURES: [str; 6] = ["tap", "left", "right", "up", "down", "hold"]
+pub const GESTURES: [str; 7] = ["tap", "left", "right", "up", "down", "hold", "double_tap"]
 pub const MAX_SLOTS: u64 = 12
 pub const APPS: str = "scroll.mouse.apps."
 pub const SLOTS: str = "ring.slot"
 
-priv const GESTURE_NOTES: [str; 6] = ["a click", "press and swipe left", "press and swipe right", "press and swipe up", "press and swipe down", "a long press; \"ring\" opens the action ring"]
+priv const GESTURE_NOTES: [str; 7] = ["a click", "press and swipe left", "press and swipe right", "press and swipe up", "press and swipe down", "a long press; \"ring\" opens the action ring", "two quick clicks; a single click then waits gestures.double_tap_ms"]
 
 priv fn flag(key: str, default: str, about: str) -> Setting {
     Setting { key: key.clone(), kind: "boolean", default: default.clone(), about: about.clone() }
@@ -63,6 +63,7 @@ pub fn all_settings() -> Vec<Setting> {
         Setting { words: ["keep"], ..whole("mouse.dpi", 200.0, 8000.0, "\"keep\"", "pointer resolution; \"keep\" leaves the mouse as it is") },
         Setting { words: ["ratchet", "keep"], ..whole("mouse.smart_shift", 1.0, 50.0, "\"keep\"", "\"ratchet\" is always notched; a number spins free above that speed; \"keep\" leaves the mouse as it is") },
         whole("gestures.hold_ms", 50.0, 5000.0, "250", "how long is a long press, in milliseconds"),
+        whole("gestures.double_tap_ms", 50.0, 1000.0, "250", "how soon a second click makes a double tap, in milliseconds"),
         decimal("gestures.threshold", 1.0, 5000.0, "40", "how far is a swipe"),
     ]
     for button in BUTTON_NAMES {

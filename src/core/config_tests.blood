@@ -27,6 +27,14 @@ test "a tap-only button isn't asked for its movement" {
     assert c.gesture(3).hold == Hold.Action
 }
 
+test "a double tap is only waited for where it's mapped" {
+    let c = parse_config("[gestures]\ndouble_tap_ms = 300\n[buttons.back]\ntap = 'back'\ndouble_tap = 'mute'\n[buttons.forward]\ntap = 'forward'")?
+    assert c.gesture(3).double && c.gesture(3).double_ms == 300
+    assert !c.gesture(4).double
+    assert c.device().button_flags[3] == DIVERT
+    assert message("[buttons.back]\ndouble_tap = 'ring'") == "buttons.back.double_tap: the ring only works on hold"
+}
+
 test "mistakes are explained" {
     assert message("[mouse]\ndpi = 9") == "mouse.dpi: expected a whole number from 200 to 8000"
     assert message("[mouse]\ndip = 900") == "mouse: unknown key \"dip\""

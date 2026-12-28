@@ -32,7 +32,7 @@ in `src/core` does, and CI checks it.
 
 | File | |
 |---|---|
-| `gesture` | One held button becomes a tap, a swipe, a long press or a ring selection. |
+| `gesture` | One button becomes a tap, a double tap, a swipe, a long press or a ring selection. |
 | `hidpp` | The HID++ 2.0 conversation with a mouse. Takes and returns bytes; never opens a device. |
 | `scroll` | How a scroll event changes. |
 | `action`, `names` | What a button can do, its text form, and how it is named and drawn. |
@@ -91,8 +91,9 @@ notices that the file changed.
 `src/macos/perform.blood`, a row in the README.
 
 **A configuration key.** A field in `src/core/config.blood`, its reading and limits in
-`config_parser.blood`, its metadata in `src/core/options.blood`, a commented line in
-`default_config.blood`, a control in `settings`, a test, the README.
+`config_parser.blood`, its metadata in `src/core/options.blood` (so `chouse settings` exposes it to
+the CLI), a commented line in `default_config.blood`, a control in `settings`, a test, the README,
+and `skills/chouse/SKILL.md` if it adds a new concept.
 
 **Agent instructions.** `skills/chouse/SKILL.md` is bundled into the app and installed by
 `chouse skill install`. It points to `chouse settings list` and `chouse actions` rather than

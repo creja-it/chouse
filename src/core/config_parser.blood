@@ -25,6 +25,7 @@ pub fn parse_config(text: str) -> Config fails { ConfigError } {
             "gestures" => for f in table(e.value, "gestures")? {
                 match f.key {
                     "hold_ms" => c.hold_ms = int(f.value, "gestures.hold_ms", 50, 5000)?.to_u64()
+                    "double_tap_ms" => c.double_tap_ms = int(f.value, "gestures.double_tap_ms", 50, 1000)?.to_u64()
                     "threshold" => c.threshold = number(f.value, "gestures.threshold", 1.0, 5000.0)?
                     _ => unknown("gestures", f.key)?
                 }
@@ -111,6 +112,7 @@ priv fn read_button(v: toml.Value, path: str) -> Button fails { ConfigError } {
             "up" => b.up = a
             "down" => b.down = a
             "hold" => b.hold = a
+            "double_tap" => b.double_tap = a
             _ => unknown(path, e.key)?
         }
     }

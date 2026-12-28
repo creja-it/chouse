@@ -28,6 +28,7 @@ pub struct Button {
     pub up: Action = Action.Nothing
     pub down: Action = Action.Nothing
     pub hold: Action = Action.Nothing
+    pub double_tap: Action = Action.Nothing
 }
 
 @derive(Copy, Eq, Show)
@@ -55,6 +56,7 @@ pub struct Config {
     pub dpi: Option<u64>
     pub smart_shift: Option<u64>
     pub hold_ms: u64
+    pub double_tap_ms: u64
     pub threshold: f64
     /// In `BUTTON_CIDS` order; `.None` stays native.
     pub buttons: Vec<Option<Button>>
@@ -66,7 +68,7 @@ pub struct Config {
 priv fn base_config() -> Config {
     Config {
         menu_bar: true, mouse: MouseScroll {}, apps: [], trackpad: TrackpadScroll {}, dpi: .None, smart_shift: .None,
-        hold_ms: 250, threshold: 40.0, buttons: [.None, .None, .None, .None, .None],
+        hold_ms: 250, double_tap_ms: 250, threshold: 40.0, buttons: [.None, .None, .None, .None, .None],
         ring: RingStyle {
             accent: rgb8(0xDC, 0x1F, 0x3A), background: rgb8(0x0A, 0x0A, 0x0A), icons: rgb8(0xF2, 0xF2, 0xF2),
         },
@@ -75,11 +77,12 @@ priv fn base_config() -> Config {
 }
 
 pub fn Config.gesture(c: Config, button: u64) -> GestureOptions {
-    let none = GestureOptions { hold_ms: c.hold_ms, threshold: c.threshold, slots: c.slots.len() }
+    let none = GestureOptions { hold_ms: c.hold_ms, double_ms: c.double_tap_ms, threshold: c.threshold, slots: c.slots.len() }
     let .Some(b) = c.buttons[button] else { return none }
     let hold: Hold = if b.hold == Action.Ring { .Ring } else if b.hold == Action.Nothing { .Nothing } else { .Action }
     let off = Action.Nothing
-    GestureOptions { hold, swipes: b.left != off || b.right != off || b.up != off || b.down != off, ..none }
+    let swipes = b.left != off || b.right != off || b.up != off || b.down != off
+    GestureOptions { hold, swipes, double: b.double_tap != off, ..none }
 }
 
 pub fn Config.device(c: Config) -> DeviceSetup {

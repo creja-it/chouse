@@ -13,7 +13,7 @@
 The parts of Logi Options+ worth keeping, for MX Master mice on macOS. One small background
 process, written entirely in [Blood](https://github.com/anomalyco/blood).
 
-- **Buttons and gestures.** Tap, swipe in four directions or hold: the thumb button, the one behind
+- **Buttons and gestures.** Tap, double tap, swipe in four directions or hold: the thumb button, the one behind
   the wheel, middle, back and forward.
 - **Action ring.** Hold a button and a ring of shortcuts opens around the pointer. Move towards one
   and let go; let go in the middle to cancel.
@@ -82,6 +82,7 @@ menu_bar = true          # the icon in the menu bar
 
 [buttons.thumb]
 tap = "mission_control"
+double_tap = "screenshot"
 left = "space_left"
 right = "space_right"
 hold = "ring"
