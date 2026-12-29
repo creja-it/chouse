@@ -3,6 +3,10 @@
 What changes for people who use Chouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- Swipes and ring selection ignore the first raw movement report after a press, which carries pointer motion from before the button went down and could fire a swipe in the wrong direction.
+
 ## 0.3.0 - 2026-12-29
 
 - A first run worth the name. Opening Chouse for the first time explains the permission, shows the action ring on your own mouse, and builds a setup from a few words about how you work, with Claude Code or Codex if you have one of them, or any AI chat by copy and paste. Nothing changes until you accept it, one row at a time.

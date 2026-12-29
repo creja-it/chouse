@@ -74,11 +74,56 @@ test "configures the mouse and reports buttons and movement" {
     assert l.deadline() == .None
     ev.clear()
     l.receive(event(9, 0, [0x00, 0xC3]), 1, mut ev)
+    l.receive(event(9, 1, [0x04, 0x44, 0xFF, 0xC8]), 1, mut ev)
     l.receive(event(9, 1, [0xFF, 0xFE, 0x00, 0x05]), 1, mut ev)
     l.receive(event(9, 0, []), 1, mut ev)
     assert ev == [
         LinkEvent.Button { index: 0, down: true }, LinkEvent.Move { dx: -2, dy: 5 },
         LinkEvent.Button { index: 0, down: false },
+    ]
+}
+
+test "drops the first stale move report on every new press" {
+    let f = Fake {}
+    let setup = DeviceSetup {
+        button_flags: [DIVERT_WITH_MOVES, DIVERT, DIVERT_WITH_MOVES, KEEP_NATIVE, KEEP_NATIVE],
+        dpi: .None, smart_shift: .None,
+    }
+    let l = Link.new(true, setup)
+    let ev: Vec<LinkEvent> = []
+    l.start(0)
+    f.serve(mut l, 0, mut ev)
+    ev.clear()
+    // A tap with no movement resets cleanly so the next press still drops its first report.
+    l.receive(event(9, 0, [0x00, 0xC3]), 1, mut ev)
+    l.receive(event(9, 0, []), 2, mut ev)
+    l.receive(event(9, 0, [0x00, 0xC3]), 3, mut ev)
+    l.receive(event(9, 1, [0x04, 0x44, 0xFF, 0xC8]), 4, mut ev)
+    l.receive(event(9, 1, [0xFF, 0xE0, 0x00, 0x01]), 5, mut ev)
+    // Pressing a second move-tracked button while already tracking does not drop the next move.
+    l.receive(event(9, 0, [0x00, 0xC3, 0x00, 0x52]), 6, mut ev)
+    l.receive(event(9, 1, [0xFF, 0xEC, 0x00, 0x00]), 7, mut ev)
+    l.receive(event(9, 0, []), 8, mut ev)
+    // Holding a button without moves does not start tracking; pressing a move button afterwards does.
+    l.receive(event(9, 0, [0x00, 0xC4]), 9, mut ev)
+    l.receive(event(9, 0, [0x00, 0xC4, 0x00, 0xC3]), 10, mut ev)
+    l.receive(event(9, 1, [0x03, 0xE8, 0x00, 0x00]), 11, mut ev)
+    l.receive(event(9, 1, [0xFF, 0xD8, 0x00, 0x00]), 12, mut ev)
+    l.receive(event(9, 0, []), 13, mut ev)
+    assert ev == [
+        LinkEvent.Button { index: 0, down: true },
+        LinkEvent.Button { index: 0, down: false },
+        LinkEvent.Button { index: 0, down: true },
+        LinkEvent.Move { dx: -32, dy: 1 },
+        LinkEvent.Button { index: 2, down: true },
+        LinkEvent.Move { dx: -20, dy: 0 },
+        LinkEvent.Button { index: 0, down: false },
+        LinkEvent.Button { index: 2, down: false },
+        LinkEvent.Button { index: 1, down: true },
+        LinkEvent.Button { index: 0, down: true },
+        LinkEvent.Move { dx: -40, dy: 0 },
+        LinkEvent.Button { index: 0, down: false },
+        LinkEvent.Button { index: 1, down: false },
     ]
 }
 

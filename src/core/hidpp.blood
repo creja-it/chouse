@@ -35,6 +35,8 @@ priv struct Mouse {
     buttons: u8 = 0
     wireless: u8 = 0
     held: u64 = 0
+    /// The mouse buffers raw XY motion between presses and flushes it in the first report.
+    drop_first_move: bool = false
 }
 
 @derive(Copy, Eq, Show)
@@ -137,6 +139,13 @@ priv fn Link.mouse_at(l: Link, id: u8) -> Option<u64> {
 
 priv fn be16(b: [u8], at: u64) -> u16 { (b[at].to_u16() << 8) | b[at + 1].to_u16() }
 
+priv fn Link.tracks_moves(l: Link, held: u64) -> bool {
+    for i in 0..BUTTON_COUNT {
+        if ((held >> i) & 1 == 1) && l.setup.button_flags[i] == DIVERT_WITH_MOVES { return true }
+    }
+    false
+}
+
 priv fn Link.notify(mut l: Link, id: u8, feature: u8, number: u8, b: [u8], now: u64, mut events: Vec<LinkEvent>) {
     let .Some(at) = l.mouse_at(id) else { return }
     let m = l.mice[at]
@@ -148,13 +157,24 @@ priv fn Link.notify(mut l: Link, id: u8, feature: u8, number: u8, b: [u8], now: 
                 if be16(b, 4 + k * 2) == BUTTON_CIDS[i] { held |= 1u64 << i }
             }
         }
+        let was_moving = l.tracks_moves(m.held)
+        let now_moving = l.tracks_moves(held)
         l.mice[at].held = held
+        if !was_moving && now_moving {
+            l.mice[at].drop_first_move = true
+        } else if !now_moving {
+            l.mice[at].drop_first_move = false
+        }
         for i in 0..BUTTON_COUNT {
             let down = (held >> i) & 1 == 1
             if down != ((m.held >> i) & 1 == 1) { events.push(.Button { index: i, down }) }
         }
     } else if feature == m.buttons && number == 1 {
-        events.push(.Move { dx: be16(b, 4).to_i16().to_i64(), dy: be16(b, 6).to_i16().to_i64() })
+        if m.drop_first_move {
+            l.mice[at].drop_first_move = false
+        } else {
+            events.push(.Move { dx: be16(b, 4).to_i16().to_i64(), dy: be16(b, 6).to_i16().to_i64() })
+        }
     } else if m.wireless != 0 && feature == m.wireless && number == 0 {
         // It woke up and forgot its settings.
         l.schedule(id, 1, now)
