@@ -1,6 +1,6 @@
 Package {
     name: "chouse"
-    version: "0.2.0"
+    version: "0.3.0"
     entry: "chouse.main"
     caps: [.Fs, .Env, .Process, .Stdio, .Clock]
     deps: [Dep { name: "toml", source: .Blood }]
