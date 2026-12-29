@@ -3,7 +3,7 @@
 What changes for people who use Chouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.3.0 - 2026-12-29
 
 - A first run worth the name. Opening Chouse for the first time explains the permission, shows the action ring on your own mouse, and builds a setup from a few words about how you work, with Claude Code or Codex if you have one of them, or any AI chat by copy and paste. Nothing changes until you accept it, one row at a time.
 - Coming from another app: the setup reads Mouser and LinearMouse settings, closes the app that shares your mouse while you try Chouse, and offers to move it to the Trash at the end, with a copy of its settings kept. Logi Options+ is closed and shown in the Finder; its settings can't be read.
