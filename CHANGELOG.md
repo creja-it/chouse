@@ -3,7 +3,7 @@
 What changes for people who use Chouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.3.1 - 2026-12-29
 
 - Swipes and ring selection ignore the first raw movement report after a press, which carries pointer motion from before the button went down and could fire a swipe in the wrong direction.
 
