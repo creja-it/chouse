@@ -1,7 +1,7 @@
 /// Chouse: the parts of Logi Options+ worth keeping, in one small background process.
 namespace chouse
 
-pub const VERSION: str = "0.3.0"
+pub const VERSION: str = "0.3.1"
 
 priv const USAGE: str = """
     usage: chouse [command] [--json]
