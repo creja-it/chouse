@@ -55,7 +55,7 @@ move it to Applications.
 
 ### From source
 
-With the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started) 0.0.26:
+With the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started) 0.0.28:
 
 ```sh
 git clone https://github.com/creja-it/chouse && cd chouse

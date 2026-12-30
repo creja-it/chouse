@@ -10,7 +10,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 env:
-  BLOOD_VERSION: 0.0.26
+  BLOOD_VERSION: 0.0.28
 jobs:
   check:
     name: check and test

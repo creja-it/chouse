@@ -21,7 +21,10 @@ pub fn parse_status(text: str) -> Option<SetupStatus> {
     if words.len() < 3 { return .None }
     let .Some(seen) = (try std.num.parse_u64(words[2])).ok() else { return .None }
     let gesture = ""
-    for i in 3..words.len() { gesture.push(if i == 3 { words[i] } else { " ${words[i]}" }) }
+    for i in 3..words.len() {
+        if i > 3 { gesture.push(" ") }
+        gesture.push(words[i])
+    }
     .Some(SetupStatus { allowed: words[0] == "true", mouse: words[1] == "true", seen, gesture })
 }
 
