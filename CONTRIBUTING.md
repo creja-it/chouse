@@ -57,8 +57,8 @@ action or a configuration key.
 - One change per pull request. Branches, commits and titles follow
   [Conventional Commits](https://www.conventionalcommits.org): `feat/double-tap`,
   `feat: add a double tap`. We mostly use `feat`, `fix`, `docs`, `refactor`, `test`, `ci` and `chore`.
-- `blood check` and `blood test` pass. `blood lint` calls a few functions unused because it doesn't
-  follow C callbacks; don't add other warnings.
+- `blood check`, `blood test` and `blood lint` pass. `blood-lint.json` turns off `unwired_export`, because
+  it doesn't follow C callbacks and calls the functions behind them unused.
 - CI runs on Linux and doesn't link the app. If you touch the bindings, `package.blood` or
   `scripts/bundle.sh`, run `sh scripts/bundle.sh` on your Mac too.
 - Say which mouse and connection you tried it on. Tests can't press a real button.

@@ -100,13 +100,9 @@ pub fn State.look_up(mut s: State, names: Vec<str>) needs { std.sys.Fs, std.sys.
 }
 
 priv fn run(program: str, args: Vec<str>) needs { std.sys.Process } {
-    let cmd = std.sys.command(program)
-    cmd.args = args.clone()
-    try { let _ = std.sys.Process.run(cmd)? } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => {} }
+    let _ = attempt(program, args)
 }
 
 priv fn bundle_id(app: str) -> str needs { std.sys.Process } {
-    let cmd = std.sys.command("/usr/bin/plutil")
-    cmd.args = ["-extract", "CFBundleIdentifier", "raw", "$app/Contents/Info.plist"]
-    try { std.sys.Process.run(cmd)?.stdout.trim().clone() } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => "" }
+    (attempt("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "$app/Contents/Info.plist"]) ?? "").trim().clone()
 }

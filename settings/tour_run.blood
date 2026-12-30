@@ -241,11 +241,11 @@ priv fn stop_ai() needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let dir = ai_dir()
     if !(std.sys.Fs.exists(dir) ?? false) { return }
     let _ = attempt("/bin/sh", ["-c", "p=$$(cat \"$$1/pid\") && ps -o command= -p \"$$p\" | grep -q ask.sh && { pkill -P \"$$p\"; kill \"$$p\"; }", "sh", dir.clone()])
-    try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
+    let _ = (try std.sys.Fs.remove_tree(dir)).ok()
 }
 
 priv fn read_file(path: str) -> str needs { std.sys.Fs } {
-    try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+    (try std.sys.Fs.read_text(path)).ok() ?? ""
 }
 
 priv fn Tour.watch_ai(mut t: Tour, mut s: State, path: str, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {

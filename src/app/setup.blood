@@ -36,12 +36,12 @@ pub fn leave_note(name: str, text: str) -> bool needs { std.sys.Fs, std.sys.Env 
 
 pub fn drop_note(name: str) needs { std.sys.Fs, std.sys.Env } {
     let path = "${setup_dir()}/$name"
-    try { if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? } } catch { std.sys.IoError { .. } => {} }
+    if std.sys.Fs.exists(path) ?? false { let _ = (try std.sys.Fs.remove(path)).ok() }
 }
 
 pub fn end_setup() needs { std.sys.Fs, std.sys.Env } {
     let dir = setup_dir()
-    try { if std.sys.Fs.exists(dir)? { std.sys.Fs.remove_tree(dir)? } } catch { std.sys.IoError { .. } => {} }
+    if std.sys.Fs.exists(dir) ?? false { let _ = (try std.sys.Fs.remove_tree(dir)).ok() }
 }
 
 pub fn read_status() -> Option<SetupStatus> needs { std.sys.Fs, std.sys.Env } {

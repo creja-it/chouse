@@ -12,7 +12,7 @@ pub const MISUSED: u8 = 2
 
 pub fn out(s: str) needs { std.sys.Stdio } {
     // Whoever was reading may have left.
-    try { std.sys.Stdio.write_out("$s\n")? } catch { std.sys.IoError { .. } => {} }
+    let _ = (try std.sys.Stdio.write_out("$s\n")).ok()
 }
 
 pub fn js(s: str) -> str { std.json.encode(s) }
